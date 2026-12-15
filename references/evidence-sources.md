@@ -67,3 +67,21 @@ Mumsnet 类论坛（UK 市场在适用范围内）可直接打开帖子拿一手
 5. 都拿不到 → PROVISIONAL。
 
 禁止：无头浏览器绕验证码、登录态抓取、把 cookie 交给脚本、付费抓取服务默认启用（用户自供 key + `--accept-risk` 的 opt-in 路径除外，记 B 级 partial）。
+
+## 关 2 需求量（2026-12-16 实测，宠物除毛器）
+
+Opus 方案：S=Amazon 搜索页 top10+bought 标签；A=≥6 个 ASIN 详情页（价格/bought/BSR）+Keepa/Camel 价格史；B=替代零售商+Keepa 公开图（需≥2 独立源一致，标 PROVISIONAL）；C=第三方估算不能过关。bought 标签无替代源，降级代理：小类 BSR≤5000 或近30天评论增量≥50 计有量【待回测】。
+
+实测：Amazon 搜索页与详情页直连均被 Akamai interstitial 拦（bm-verify，2.3KB 挑战页，无价格/标签）；CamelCamelCamel 被 Cloudflare 挑战拦；Chewy 搜索页直连只回 680B。能拿到的是 B/C 级交叉：第三方站记录 Amazon badge（ChomChom B00BAGTNAQ $24.99、20,000+ bought、BSR Cleaning Supplies #99、206,628 评论，2026-12-15 记录）与 Chewy 本品 $24.99/约1.5K 评论——多源一致可证头部需求量级与价格带，但 top10 中位数与逐个 bought 标签仍缺，关 2 保持 PROVISIONAL，不得写 pass。价格中位数可由替代零售商+第三方价格史替代，bought 不可替代。
+
+## 关税 HTS（2026-12-16 实测）
+
+路线：hts.usitc.gov 查 8 位子目 General 税率+脚注 9903 引用 → 第99章核 301/IEEPA/232 现行条目与终止标记 → USTR 清单/排除到期 → CBP CSMS 确认征收状态 → CBP CROSS 核归类。记录 HTS 版本、CSMS 编号、排除到期日三时间戳。注意已终止措施仍印在 HTS 文本里（如 IEEPA 9903.01.24 于 2026-02-24 停征、Section 122 于 2026-07-24 到期），只看税率表会高估，必须查终止/停征状态。AD/CVD 按订单 scope 书面描述判定，不按 HTS 号自动套用（A-570-967/C-570-968 是铝型材，塑料除毛器不在 scope，第三方计算器按号套用 93.4% 为误报）。
+
+实测 9603.90.8050 中国产：MFN 2.8% + 301 List 4A 7.5%（9903.88.15）+ 301 强制劳动 12.5%（9903.05.31）= **22.8%**（2026 HTS Rev24，多家基于官方源的计算器一致）；另加 MPF 0.3464%、HMF 0.125%（海运）。hts.usitc.gov 直连 403，官方原文经搜索索引/第三方转引核对，正式申报前以报关行/官方页复核。单位经济：关税/件=FOB×总税率，敏感性按 +10pp 情景。
+
+## 专利 FTO 速查（2026-12-16 实测）
+
+顺序固定：先有效性（Google Patents 法律状态/到期日 + USPTO Patent Center 维持费）→ 诉讼活跃度（CourtListener/PTAB/ITC 337，重点 N.D. Ill. Schedule A）→ 独立权利要求要素对照表。失效/过期有官方证据可短路跳过比对。独占许可常不登记，assignment 查不到不代表不存在。判定：失效或明确缺≥1 要素且近3年无 Schedule A/337 → 过关；要素全落入或缺失要素可能等同 → 停待律师；有效+落入+近2年批量诉讼且无法规避 → 淘汰。必写非法律意见声明。
+
+实测 US8117706B2：Active，到期 2030-01-09，权利人 Nippon Seal，独立权利要求含带盖收集仓+中空集尘体+前后除尘体组合；2024 年 N.D. Ill. Schedule A 诉讼 1:24-cv-11211（2025-03 撤诉）。同结构滚筒要素基本落入 → 停/淘汰方向，规避设计须缺一要素并经律师确认，不得凭速查上架。
