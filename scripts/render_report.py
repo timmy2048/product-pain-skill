@@ -47,8 +47,8 @@ VERDICT_DISPLAY = {
 }
 
 MODE_DISPLAY = {
-    "en": {"recommend": "recommend", "reverse": "reverse"},
-    "zh": {"recommend": "推荐选品", "reverse": "反推评估"},
+    "en": {"recommend": "recommend", "reverse": "reverse", "backtest": "backtest"},
+    "zh": {"recommend": "推荐选品", "reverse": "反推评估", "backtest": "回测"},
 }
 
 REQUIRED_FIELDS = (
@@ -91,7 +91,10 @@ GATE_NUMBERS = ("0", "1", "2", "3", "4", "5", "6", "7", "8", "8b", "9")
 LEGACY_GATE_ALIASES = {"8a": "8"}
 STATUSES_COMMON = {"pass", "fail", "unverified", "not_evaluated"}
 STATUSES_GATE7 = {"complete", "incomplete", "not_evaluated"}
-STATUSES_GATE0 = {"complete", "incomplete", "not_evaluated", "skipped"}
+STATUSES_GATE0 = {"complete", "incomplete", "unverified", "fail", "not_evaluated", "skipped"}
+# Gate 5 is a scoring input, not a pass/fail gate (SKILL.md v2.2.1): complete/partial.
+# Legacy pass/fail/unverified stay accepted so older facts files still validate.
+STATUSES_GATE5 = {"complete", "partial", "pass", "fail", "unverified", "not_evaluated"}
 STATUSES_GATE8B = {"pending", "complete", "fail", "not_evaluated", "not_sent"}
 STATUSES_GATE9 = {"pass", "fail", "unverified", "not_evaluated", "entered", "not_entered"}
 
@@ -257,6 +260,8 @@ def allowed_statuses(number: str) -> set[str]:
     number = normalize_gate_key(number)
     if number == "0":
         return STATUSES_GATE0
+    if number == "5":
+        return STATUSES_GATE5
     if number == "7":
         return STATUSES_GATE7
     if number == "8b":
@@ -317,6 +322,167 @@ def normalize_facts(data: dict) -> dict:
     return data
 
 
+TIERS = {"T1", "T2", "T3"}
+CONFIDENCE_ALIASES = {
+    "high": "high", "medium": "medium", "low": "low",
+    "高": "high", "中": "medium", "低": "low",
+}
+CONFIDENCE_DISPLAY = {
+    "en": {"high": "high", "medium": "medium", "low": "low"},
+    "zh": {"high": "高", "medium": "中", "low": "低"},
+}
+# SKILL.md §6 weights
+SCORECARD_WEIGHTS = {
+    "pain_margin": 0.25,
+    "demand_margin": 0.20,
+    "differentiation": 0.20,
+    "competition": 0.10,
+    "economics": 0.25,
+}
+EVIDENCE_LEVELS = {"S", "A", "B", "C", "X"}
+
+
+def _is_number(value) -> bool:
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and value == value and abs(value) != float("inf")
+
+
+def _scorecard_dimensions(scorecard: dict) -> dict:
+    dims = scorecard.get("dimensions")
+    if isinstance(dims, dict):
+        return dims
+    return {k: scorecard[k] for k in SCORECARD_WEIGHTS if k in scorecard}
+
+
+def _dimension_score(value):
+    if isinstance(value, dict):
+        return value.get("score")
+    return value
+
+
+def validate_new_fields(data: dict, errors: list[str]) -> None:
+    """Optional v2.2.1 fields: absent is fine (old facts), present must be well-formed."""
+    if "tier" in data and data["tier"] is not None:
+        if not isinstance(data["tier"], str) or data["tier"].strip().upper() not in TIERS:
+            errors.append("tier must be one of: T1, T2, T3")
+    for key in ("threshold_version", "core_keyword", "capability"):
+        if key in data and data[key] is not None:
+            if not isinstance(data[key], str) or not data[key].strip():
+                errors.append(f"{key} must be a non-empty string")
+    if "confidence" in data and data["confidence"] is not None:
+        value = data["confidence"]
+        if not isinstance(value, str) or value.strip().lower() not in CONFIDENCE_ALIASES and value.strip() not in CONFIDENCE_ALIASES:
+            errors.append("confidence must be one of: high, medium, low (or 高/中/低)")
+
+    scorecard = data.get("scorecard")
+    if scorecard is not None:
+        if not isinstance(scorecard, dict):
+            errors.append("scorecard must be an object")
+        else:
+            dims = _scorecard_dimensions(scorecard)
+            if "dimensions" in scorecard and not isinstance(scorecard["dimensions"], dict):
+                errors.append("scorecard.dimensions must be an object")
+            unknown = [k for k in dims if k not in SCORECARD_WEIGHTS]
+            if unknown:
+                errors.append("unknown scorecard dimensions: " + ", ".join(sorted(unknown)))
+            scores = {}
+            for key, value in dims.items():
+                if key not in SCORECARD_WEIGHTS:
+                    continue
+                score = _dimension_score(value)
+                if not _is_number(score) or not 1 <= score <= 5:
+                    errors.append(f"scorecard.{key} score must be a number between 1 and 5")
+                else:
+                    scores[key] = float(score)
+            total = scorecard.get("total")
+            if total is not None:
+                if not _is_number(total) or not 1 <= total <= 5:
+                    errors.append("scorecard.total must be a number between 1 and 5")
+                elif len(scores) == len(SCORECARD_WEIGHTS):
+                    weighted = sum(scores[k] * w for k, w in SCORECARD_WEIGHTS.items())
+                    if abs(float(total) - weighted) > 0.06:
+                        errors.append(
+                            f"scorecard.total {total} does not match the weighted "
+                            f"dimension scores ({weighted:.2f}); weights are pain 25%, "
+                            "demand 20%, differentiation 20%, competition 10%, economics 25%"
+                        )
+            if "band" in scorecard and scorecard["band"] is not None:
+                if not isinstance(scorecard["band"], str) or not scorecard["band"].strip():
+                    errors.append("scorecard.band must be a non-empty string")
+
+    evidence = data.get("evidence_log")
+    if evidence is not None:
+        if not isinstance(evidence, list):
+            errors.append("evidence_log must be a list of entries")
+        else:
+            seen_ids = set()
+            for index, entry in enumerate(evidence):
+                where = f"evidence_log[{index}]"
+                if not isinstance(entry, dict):
+                    errors.append(f"{where} must be an object")
+                    continue
+                entry_id = entry.get("id")
+                if not isinstance(entry_id, str) or not entry_id.strip().upper().startswith("E-"):
+                    errors.append(f"{where}.id must be an evidence id like 'E-1'")
+                elif entry_id.strip().upper() in seen_ids:
+                    errors.append(f"duplicate evidence id: {entry_id}")
+                else:
+                    seen_ids.add(entry_id.strip().upper())
+                level = entry.get("level")
+                if not isinstance(level, str) or level.strip().upper() not in EVIDENCE_LEVELS:
+                    errors.append(f"{where}.level must be one of: S, A, B, C, X")
+                elif level.strip().upper() == "S":
+                    # SKILL.md §3.2: an S entry without a tool-call record is downgraded to X.
+                    if is_blank(entry.get("url")):
+                        errors.append(f"{where} is S-grade but has no url")
+                    if is_blank(entry.get("tool_call")):
+                        errors.append(
+                            f"{where} is S-grade but has no tool_call record "
+                            "(SKILL.md §3.2 downgrades it to X)"
+                        )
+                url = entry.get("url")
+                if url is not None and (not isinstance(url, str) or not url.startswith(("http://", "https://"))):
+                    errors.append(f"{where}.url must be an http(s) URL string")
+                for key in ("channel", "opened_date", "date", "market", "excerpt", "cluster", "gate"):
+                    if key in entry and entry[key] is not None and not isinstance(entry[key], str):
+                        errors.append(f"{where}.{key} must be a string")
+
+    economics = data.get("unit_economics")
+    if economics is not None:
+        if not isinstance(economics, dict):
+            errors.append("unit_economics must be an object")
+        else:
+            positive = ("p", "P", "price_p")
+            non_negative = ("r", "R", "reference_r", "fba_fee", "breakeven_cpa", "breakeven_acos", "k", "landed_cost")
+            rates = ("commission_rate", "storage_rate", "return_rate", "packaging_rate",
+                     "tacos_rate", "margin_rate", "duty_rate", "freight_rate")
+            for key in positive:
+                if key in economics and economics[key] is not None:
+                    if not _is_number(economics[key]) or economics[key] <= 0:
+                        errors.append(f"unit_economics.{key} must be a positive number")
+            for key in non_negative:
+                if key in economics and economics[key] is not None:
+                    if not _is_number(economics[key]) or economics[key] < 0:
+                        errors.append(f"unit_economics.{key} must be a non-negative number")
+            # exw_max may be <= 0: that is exactly the gate 8.3 fail signal.
+            if "exw_max" in economics and economics["exw_max"] is not None and not _is_number(economics["exw_max"]):
+                errors.append("unit_economics.exw_max must be a number (the assumption ceiling, not a quote)")
+            for key in rates:
+                if key in economics and economics[key] is not None:
+                    if not _is_number(economics[key]) or not 0 <= economics[key] <= 1:
+                        errors.append(f"unit_economics.{key} must be a fraction between 0 and 1")
+            assumptions = economics.get("assumptions")
+            if assumptions is not None:
+                if not isinstance(assumptions, dict):
+                    errors.append("unit_economics.assumptions must be an object of rates")
+                else:
+                    for key, value in assumptions.items():
+                        if not _is_number(value) or not 0 <= value <= 1:
+                            errors.append(f"unit_economics.assumptions.{key} must be a fraction between 0 and 1")
+            for key in ("currency", "hts", "note"):
+                if key in economics and economics[key] is not None and not isinstance(economics[key], str):
+                    errors.append(f"unit_economics.{key} must be a string")
+
+
 def validate(data: dict) -> list[str]:
     errors: list[str] = []
     normalize_facts(data)
@@ -333,9 +499,11 @@ def validate(data: dict) -> list[str]:
 
     mode = str(data.get("mode") or "").strip().lower()
     if not mode:
-        errors.append("mode must be 'recommend' or 'reverse' (empty is not allowed)")
-    elif mode not in {"recommend", "reverse"}:
-        errors.append("mode must be 'recommend' or 'reverse'")
+        errors.append("mode must be 'recommend', 'reverse', or 'backtest' (empty is not allowed)")
+    elif mode not in {"recommend", "reverse", "backtest"}:
+        errors.append("mode must be 'recommend', 'reverse', or 'backtest'")
+
+    validate_new_fields(data, errors)
 
     raw_verdict = str(data.get("verdict") or "").strip()
     verdict = normalize_verdict(raw_verdict)
@@ -393,22 +561,25 @@ def validate(data: dict) -> list[str]:
 
     if isinstance(gates, dict) and verdict in CANONICAL_VERDICTS:
         statuses = {n: lookup_status(gates, n) for n in GATE_NUMBERS if lookup_status(gates, n)}
+        # Gate 5 is a scoring input (complete/partial), not a gate: only a legacy
+        # gate-5 "fail" still forces reject, for backward compatibility.
         reject_fails = any(
-            statuses.get(n) == "fail" for n in ("1", "2", "3", "5", "6")
-        ) or statuses.get("4") == "fail" or statuses.get("8") == "fail" or statuses.get("8b") == "fail"
+            statuses.get(n) == "fail" for n in ("0", "1", "2", "3", "4", "6", "8", "8b")
+        ) or statuses.get("5") == "fail"
         must_have_unverified = [
             n for n in GATE_NUMBERS
-            if n != "8b" and statuses.get(n) == "unverified"
+            if n not in {"5", "8b"} and statuses.get(n) == "unverified"
         ]
         has_unverified = bool(must_have_unverified) or statuses.get("7") == "incomplete" or statuses.get("0") == "incomplete"
-        early_pass = all(statuses.get(n) == "pass" for n in ("1", "2", "3", "4", "5", "6", "8"))
+        early_pass = all(statuses.get(n) == "pass" for n in ("1", "2", "3", "4", "6", "8"))
         gate7_complete = statuses.get("7") == "complete"
         gate8b = statuses.get("8b")
         if verdict == "worth a small-scale test":
             if not (early_pass and gate7_complete):
                 errors.append(
-                    "verdict 'worth a small-scale test' requires gates 1–7 to pass "
-                    "(gate 7 complete) and gate 8 to pass; gate 8b may be pending "
+                    "verdict 'worth a small-scale test' requires gates 1, 2, 3, 4, 6 "
+                    "to pass, gate 7 complete, and gate 8 to pass (gate 5 is a scoring "
+                    "input, complete or partial); gate 8b may be pending "
                     "and gate 9 may be not entered; trademark search is optional "
                     "and must not affect this verdict"
                 )
@@ -421,7 +592,7 @@ def validate(data: dict) -> list[str]:
         elif verdict == "reject":
             if not reject_fails:
                 errors.append(
-                    "verdict 'reject' requires at least one fail among gates 1–6, 8, or 8b"
+                    "verdict 'reject' requires at least one fail among gates 0–4, 6, 8, or 8b"
                 )
         elif verdict == "insufficient evidence — stop for now":
             if reject_fails:
@@ -432,7 +603,7 @@ def validate(data: dict) -> list[str]:
             elif not has_unverified:
                 if early_pass and gate7_complete:
                     errors.append(
-                        "gates 1–7 and 8 all passed, so the verdict cannot be "
+                        "gates 1, 2, 3, 4, 6, 7, and 8 all passed, so the verdict cannot be "
                         "'insufficient evidence — stop for now' (gate 8b may stay pending; "
                         "a missing trademark search does not count as insufficient evidence)"
                     )
@@ -449,7 +620,7 @@ def validate(data: dict) -> list[str]:
                 stopper = n
                 break
         if stopper is None:
-            for n in ("5", "6", "7"):
+            for n in ("6", "7"):
                 st = statuses.get(n)
                 if st in {"fail", "unverified", "incomplete"}:
                     stopper = n
@@ -457,12 +628,12 @@ def validate(data: dict) -> list[str]:
         if stopper is None and statuses.get("8") in {"fail", "unverified"}:
             stopper = "8"
         if stopper is not None:
-            if stopper in {"5", "6", "7"}:
+            if stopper in {"6", "7"}:
                 blocked = ("8", "8b", "9")
             elif stopper == "8":
                 blocked = ("8b", "9")
             else:
-                blocked = ("5", "6", "7", "8", "8b", "9")
+                blocked = ("6", "7", "8", "8b", "9")
             for n in blocked:
                 st = statuses.get(n)
                 if st and st not in {"not_evaluated", "not_entered"}:
@@ -505,6 +676,7 @@ def gate_status_block(data: dict, language: str) -> str:
         "entered": "已进入",
         "not_entered": "未进入",
         "pending": "待询价",
+        "partial": "部分完成",
         "not_sent": "未发出",
     }
     lines = []
@@ -543,14 +715,14 @@ def default_channel_coverage(data: dict, language: str) -> str:
         return as_block(value)
     if language == "zh":
         return (
-            "此份事实文件未记录渠道覆盖。正式报告须写明 Reddit、TikTok、YouTube、"
+            "此份事实文件未记录渠道覆盖。正式报告须写明 Reddit、YouTube（痛点证据）、TikTok（只佐证）、"
             "Amazon 美/英/澳、Meta Ad Library 和 Google Ads Transparency Center "
             "哪些实际拿到了数据、哪些失败。"
             "缺必须证据时应改为「证据不足先停」，不要把未核过的关卡写成通过。"
         )
     return (
-        "Not recorded in this facts file. For a real run, list which of Reddit, "
-        "TikTok, YouTube, Amazon US/UK/AU, Meta Ad Library, and Google Ads "
+        "Not recorded in this facts file. For a real run, list which of Reddit and "
+        "YouTube (pain evidence), TikTok (corroboration only), Amazon US/UK/AU, Meta Ad Library, and Google Ads "
         "Transparency Center actually returned data and which failed. Missing "
         "must-have evidence means insufficient evidence — stop for now, not a "
         "guessed pass."
@@ -566,7 +738,7 @@ def default_review_source(data: dict, language: str) -> str:
     if language == "zh":
         return (
             "此份事实文件未记录评论来源。正式报告须写明用的是公开 “Customers say” "
-            "与精选评论、登录后的浏览器 2–3 星筛选、卖家工具（Helium 10 / Jungle Scout / "
+            "与精选评论、登录后的浏览器 1–3 星筛选、卖家工具（Helium 10 / Jungle Scout / "
             "Sellersprite），还是用户自愿启用的抓取脚本，以及覆盖是否不完整。"
         )
     return (
@@ -597,6 +769,78 @@ def default_brand_launch(data: dict, language: str) -> str:
     )
 
 
+def _not_recorded(language: str, en: str, zh: str) -> str:
+    return zh if language == "zh" else en
+
+
+def confidence_block(data: dict, language: str) -> str:
+    raw = data.get("confidence")
+    if is_blank(raw):
+        return _not_recorded(language, "Not recorded in this facts file.", "此份事实文件未记录。")
+    canonical = CONFIDENCE_ALIASES.get(str(raw).strip().lower()) or CONFIDENCE_ALIASES.get(str(raw).strip())
+    if canonical is None:
+        return str(raw)
+    return CONFIDENCE_DISPLAY.get(language, CONFIDENCE_DISPLAY["en"])[canonical]
+
+
+def scorecard_block(data: dict, language: str) -> str:
+    scorecard = data.get("scorecard")
+    if is_blank(scorecard) or not isinstance(scorecard, dict):
+        return _not_recorded(
+            language,
+            "Not recorded in this facts file. A real report scores pain margin (25%), "
+            "demand margin (20%), differentiation (20%), competition (10%), and economics "
+            "(25%), each 1–5 with evidence ids and any caps/defaults noted (SKILL.md §6).",
+            "此份事实文件未记录评分卡。正式报告须按痛点余量 25%、需求余量 20%、差异强度 20%、"
+            "竞争空间 10%、经济余量 25% 打分（各 1–5 分），引 E-编号并注明封顶/缺省（SKILL.md §6）。",
+        )
+    return as_block(scorecard)
+
+
+def total_score_block(data: dict, language: str) -> str:
+    scorecard = data.get("scorecard")
+    if isinstance(scorecard, dict):
+        total = scorecard.get("total")
+        dims = _scorecard_dimensions(scorecard)
+        scores = {k: _dimension_score(v) for k, v in dims.items() if k in SCORECARD_WEIGHTS}
+        if not _is_number(total) and len(scores) == len(SCORECARD_WEIGHTS) and all(_is_number(v) for v in scores.values()):
+            total = round(sum(float(scores[k]) * w for k, w in SCORECARD_WEIGHTS.items()), 1)
+        if _is_number(total):
+            band = scorecard.get("band")
+            return f"{float(total):.1f}" + (f" ({band})" if not is_blank(band) else "")
+        if scores:
+            return _not_recorded(language, "Not calculable — scorecard dimensions incomplete.",
+                                  "不可算——评分卡维度不全。")
+    return _not_recorded(language, "Not recorded in this facts file.", "此份事实文件未记录。")
+
+
+def evidence_log_block(data: dict, language: str) -> str:
+    value = data.get("evidence_log")
+    if is_blank(value):
+        return _not_recorded(
+            language,
+            "Not recorded in this facts file. A real report lists every evidence entry as "
+            "E-id | level (S/A/B/C/X) | channel | URL | opened date (timezone) | tool call # | "
+            "market | excerpt or figure | cluster/gate (SKILL.md §3.2).",
+            "此份事实文件未记录证据台账。正式报告须逐条列 E-编号 | 级别（S/A/B/C/X）| 渠道 | URL | "
+            "打开日期（时区）| 工具调用# | 市场 | 原文摘录或数值 | 归属簇/关卡（SKILL.md §3.2）。",
+        )
+    return as_block(value)
+
+
+def unit_economics_block(data: dict, language: str) -> str:
+    value = data.get("unit_economics")
+    if is_blank(value):
+        return _not_recorded(
+            language,
+            "Not recorded in this facts file. A real report shows P, R, EXW_max (assumption "
+            "ceiling, not a quote), assumed rates, HTS/duty, and break-even ACoS/CPA (SKILL.md §7).",
+            "此份事实文件未记录单位经济。正式报告须写 P、R、EXW_max（假设上限，不是报价）、"
+            "假设费率、HTS/关税与盈亏平衡 ACoS/CPA（SKILL.md §7）。",
+        )
+    return as_block(value)
+
+
 def render(data: dict) -> str:
     normalize_facts(data)
     language = str(data.get("language") or "en").strip().lower() or "en"
@@ -614,6 +858,19 @@ def render(data: dict) -> str:
         "mode": display_mode,
         "markets": markets,
         "inputs": inputs,
+        "capability": as_inline(data.get("capability")) or _not_recorded(
+            language, "Not recorded in this facts file.", "此份事实文件未记录。"),
+        "core_keyword": as_inline(data.get("core_keyword")) or _not_recorded(
+            language, "Not recorded in this facts file.", "此份事实文件未记录。"),
+        "tier": (str(data["tier"]).strip().upper() if isinstance(data.get("tier"), str) and data["tier"].strip()
+                 else _not_recorded(language, "Not recorded in this facts file.", "此份事实文件未记录。")),
+        "threshold_version": as_inline(data.get("threshold_version")) or _not_recorded(
+            language, "Not recorded in this facts file.", "此份事实文件未记录。"),
+        "confidence": confidence_block(data, language),
+        "total_score": total_score_block(data, language),
+        "scorecard": scorecard_block(data, language),
+        "evidence_log": evidence_log_block(data, language),
+        "unit_economics": unit_economics_block(data, language),
         "verdict": display_verdict,
         "rationale": as_block(data.get("rationale")),
         "gate0": default_gate0(data, language),

@@ -7,12 +7,17 @@
     "UK",
     "AU"
   ],
+  "capability": "Example fixture: assume browsing/search tools are available; a real report must declare this honestly (no browsing means retrieval plan only and verdict insufficient evidence — stop for now).",
+  "core_keyword": "example core keyword (locked at gate 0.5; fixture, not a real search)",
+  "tier": "T2",
+  "threshold_version": "v2.2.1-init",
+  "confidence": "medium",
   "inputs": "Example only. Replace with a real run. Category was already provided, so gate 0 was skipped.",
   "verdict": "worth a small-scale test",
-  "rationale": "This is a sample file so you can try scripts/render_report.py. Gates 1–7 and 8 are marked passed only as a fixture; gate 8b is pending, so the allowed verdict is worth a small-scale test. Trademark search is left unstarted on purpose and does not affect that verdict. It is not a real product decision.",
+  "rationale": "This is a sample file so you can try scripts/render_report.py. Gates 1, 2, 3, 4, 6 and 8 are marked pass and gate 7 complete only as a fixture; gate 5 is complete (scoring input) and gate 8b is pending, so the allowed verdict is worth a small-scale test. Scorecard, evidence log, and unit economics below are fixture values showing the v2.2.1 fields, not a real product decision.",
   "aesthetic_reference": "A cross-category brand this audience already likes, not a same-category incumbent.",
   "claims": "List claims that must not be used. This example is not a real clearance.",
-  "gate0": "Skipped — a category, audience, or pain was already given.",
+  "gate0": "Gate 0 skipped — a category, audience, or pain was already given. Gate 0.5 (pre-screen, lock core keyword K and tier) is recorded here in the gate-0 text: fixture K above, tier T2 by top-10 median price (not actually checked).",
   "pain": {
     "pain": "Describe the recurring pain and link to evidence.",
     "who": "Who feels it.",
@@ -38,12 +43,12 @@
     "status": "pass"
   },
   "vacuum": {
-    "judgment": "Whether a dominant brand already solves this pain.",
-    "standalone_sites": "For each of the top 3-5 Amazon sellers: own site or none found, Shopify or not, Meta Ad Library ads, Google Ads Transparency Center ads, and on-site reviews. This example did not actually check.",
+    "judgment": "Whether a dominant brand already solves this pain. Gate 5 is a scoring input (complete/partial), not a pass/fail gate.",
+    "standalone_sites": "For each of the top 3 Amazon sellers: own site or none found, Meta Ad Library active ads and longest run, Google Ads Transparency Center by domain → brand → legal name → seller name in the target region and Anywhere, each query URL recorded. This example did not actually check.",
     "status": "pass"
   },
   "competitors": {
-    "set": "Listings, visible prices with dates and marketplaces, the verifiable difference, and how that difference hits repeated 2-3 star complaints. This example is a fixture.",
+    "set": "Top 3–5 listings with dated shelf prices, the verifiable difference, and how that difference hits repeated 1–3 star complaint clusters (hit matrix with evidence ids). This example is a fixture.",
     "status": "pass"
   },
   "positioning": {
@@ -69,7 +74,7 @@
     "2": "pass",
     "3": "pass",
     "4": "pass",
-    "5": "pass",
+    "5": "complete",
     "6": "pass",
     "7": "complete",
     "8": "pass",
@@ -79,7 +84,7 @@
   "desk": {
     "regulatory_path": "State the path for the target markets. Do not invent a clearance.",
     "patents": "Quick look on Google Patents for the core feature or proposed form. This example did not actually search.",
-    "competitor_price_benchmark": "Use dated competitor shelf prices you opened. Back-calculate a target landed and ex-factory ceiling with stated assumption percentages for marketplace fees, shipping, returns, ads, and margin. Label every percentage and ceiling as an assumption, never as a quote. This example did not calculate a real range.",
+    "competitor_price_benchmark": "See unit_economics: P is the median dated shelf price of the top 3 competitors, R the median of ≥3 public 1688/Alibaba quotes, EXW_max back-calculated per SKILL.md §7 and labelled an assumption ceiling, never a quote. This example used the §7 worked-example numbers only.",
     "status": "pass"
   },
   "suppliers": {
@@ -99,6 +104,91 @@
   "review_source": {
     "source": "public Customers say and featured reviews",
     "coverage": "partial",
-    "note": "Example fixture. A real run should also try manual signed-in 2-3 star reviews on the top 3-5 competitors, or an optional seller tool / opt-in scraper if the user enabled one."
+    "note": "Example fixture. Coverage full means the top 3 competitors each yielded ≥20 read 1–3 star reviews; otherwise partial. A real run tries public Customers say/featured reviews first, then manual signed-in viewing, a seller tool, or the opt-in scraper (B-grade, partial)."
+  },
+  "scorecard": {
+    "dimensions": {
+      "pain_margin": {
+        "score": 3,
+        "evidence": [
+          "E-1"
+        ],
+        "note": "Fixture score."
+      },
+      "demand_margin": {
+        "score": 3,
+        "evidence": [
+          "E-1"
+        ],
+        "note": "Fixture score."
+      },
+      "differentiation": {
+        "score": 3,
+        "evidence": [
+          "E-1"
+        ],
+        "note": "Fixture score."
+      },
+      "competition": {
+        "score": 2,
+        "evidence": [
+          "E-2"
+        ],
+        "note": "Fixture score; gate 5 complete in this fixture."
+      },
+      "economics": {
+        "score": 3,
+        "evidence": [
+          "E-2"
+        ],
+        "note": "Fixture; before gate 8b quotes, economics is capped at 3 (SKILL.md §6)."
+      }
+    },
+    "total": 2.9,
+    "band": "testable (2.5–3.4)"
+  },
+  "evidence_log": [
+    {
+      "id": "E-1",
+      "level": "C",
+      "channel": "example fixture",
+      "url": "https://github.com/timmy2048/product-pain-skill",
+      "opened_date": "2026-12-16 (Asia/Shanghai)",
+      "tool_call": "fixture — not a real tool call",
+      "market": "US",
+      "excerpt": "Fixture entry showing the evidence-log shape; C-grade, not evidence for any gate.",
+      "cluster": "P-1 / gate 1"
+    },
+    {
+      "id": "E-2",
+      "level": "B",
+      "channel": "example fixture",
+      "url": "https://github.com/timmy2048/product-pain-skill",
+      "opened_date": "2026-12-16 (Asia/Shanghai)",
+      "tool_call": "fixture — not a real tool call",
+      "market": "US",
+      "excerpt": "Fixture entry; a real S-grade entry must come from a page actually opened in-session, with its tool-call number.",
+      "cluster": "gate 5 / gate 8.3"
+    }
+  ],
+  "unit_economics": {
+    "currency": "USD",
+    "p": 40,
+    "r": 5,
+    "exw_max": 6.79,
+    "fba_fee": 5.5,
+    "k": 0.4,
+    "breakeven_acos": 0.375,
+    "breakeven_cpa": 15,
+    "assumptions": {
+      "commission_rate": 0.15,
+      "storage_rate": 0.02,
+      "return_rate": 0.05,
+      "packaging_rate": 0.03,
+      "tacos_rate": 0.15,
+      "margin_rate": 0.2
+    },
+    "hts": "fixture — a real run must look up the HTS code and total duty rate (missing HTS/duty makes gate 8.3 unverified)",
+    "note": "All-assumption worked example from SKILL.md §7 (k=0.40 is illustrative, not a duty fact). EXW_max ≈ $6.5 after rounding is an assumption ceiling, not a quote. R=$5 gives EXW_max/R ≈ 1.36."
   }
 }

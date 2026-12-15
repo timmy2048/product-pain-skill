@@ -1,307 +1,371 @@
 ---
 name: product-pain
-description: Use when screening a D2C product from a real category pain point, positioning a brand around that pain, reverse-evaluating a product the user already has, or rerunning the full selection workflow.
+description: >
+  Pain-first D2C product selection and reverse evaluation. Use when the user wants to find a product
+  from real category pain, screen/score candidate products, reverse-evaluate an existing product/listing/idea,
+  back-calculate unit economics from competitor shelf prices, draft a supplier RFQ, plan a small-scale test,
+  or backtest/calibrate the selection rules on historical products.
+  Triggers: "find me a product", "is this product worth doing", "evaluate this Amazon listing", "pain point research",
+  "D2C product selection", "reverse evaluate", "backtest selection rules".
+  中文触发：选品、找产品、帮我找个品、痛点选品、反推评估、这个产品值不值得做、评估这个链接/竞品、
+  D2C/独立站选品、亚马逊选品、倒推成本、出厂价上限、询价单、小规模测试方案、回测选品规则、校准阈值。
 ---
 
-# Product pain skill
+# Product Pain Skill v2.2.1-beta（痛点驱动选品 / 反推评估）
 
-Collect inputs first, then run the gates in order. Stop when a gate fails. After a stop, still write the full report: sections for gates that were not run must say **Not evaluated — stopped at gate N**. Do not jump to branding, tooling, or paid tests early. The conclusion must be exactly one of: **worth a small-scale test**, **reject**, or **insufficient evidence — stop for now**. Mark unverified facts as uncertain. Never invent volumes, factory prices, MOQ, or margins, and never promise sales results. You may back-calculate a target landed or ex-factory ceiling from dated competitor shelf prices, but every percentage you use must be labelled an **assumption**, never a quote or a verified factory cost.
+**阈值版本** `v2.2.1-init`（报告必写）。【待回测】= 未校准初始值（见 §11）；有依据的数字旁注依据。
 
-This skill is model-agnostic. It works with any agent that can read this file, open public web pages, and write the report. Do not bind evidence collection to one model vendor.
+## 0. 定位、不适用与铁律
 
-## Report language
+**定位**：从"现有产品没解决好的真实痛点"出发，对 D2C 实物产品：预筛 → 分阶段关卡硬筛 → 可核查证据 → 余量评分排序。输出三选一结论 + 单位经济 + RFQ 草稿 + 测试方案。推荐/反推共用同一套关卡。
 
-Write the conclusion report in the language the user asked for. If they do not specify a language, write it in English. The skill file and playbooks stay in English. When the report is not in English, translate the body and use these official verdict translations (the facts file still stores the English canonical verdict):
+**不适用**（直接说明并给替代建议）：
+- 药品、处方医疗器械、膳食补充剂功效宣称、婴儿食品、电子烟、武器配件、成人用品；
+- 主卖点依赖杀菌/抗菌/除螨/驱虫宣称（US 属 EPA/FIFRA 农药/农药器械），用户明确接受注册/认证路径除外；
+- 软件/SaaS/虚拟服务、B2B 工业品、批发分销；只要"爆品清单"、拒绝证据约束；需法律意见（IP/合规仅速查，非法律意见）。
 
-- worth a small-scale test → 值得小规模测试
-- reject → 淘汰
-- insufficient evidence — stop for now → 证据不足先停
+**铁律**
+1. **不编造**：搜索量、销量、出厂价、MOQ、毛利、评论原文、广告数、URL、打开日期。假设一律标【假设】。
+2. **不越权**：不登录/自动化操作 Amazon 账号，不把 cookie 交给脚本；未经用户同意不联系工厂、不花钱。
+3. **不承诺**销量或任何结果。
+4. **运行前自检**（逐项写进报告）：
+   - [ ] 已声明能力；未用记忆冒充"已打开的页面"；
+   - [ ] 每条 S 级证据有工具调用编号；每个计数附条目清单；
+   - [ ] 未把 TikTok 热度、Trends、博客榜单当痛点或需求证据；
+   - [ ] 价格均带日期和站点；【假设】上限未写成报价；未自造 MOQ；
+   - [ ] 广告库超时未写成"无广告"；反证检索已贴 URL 和前 5 条结果；K 与层级已在关 0.5 锁定且未改。
 
-Use `templates/report.md` for English and `templates/report.zh.md` for Chinese. For any other language, keep the English section order and translate the body by hand. `scripts/render_report.py --lang` (or `language` in the facts file) selects the shipped template; the default is English.
+## 1. 结论与判定顺序
 
-## Two entry points
+| facts 英文规范值 | 中文 |
+|---|---|
+| `worth a small-scale test` | 值得小规模测试 |
+| `reject` | 淘汰 |
+| `insufficient evidence — stop for now` | 证据不足先停 |
 
-Use the same gates, tools, and report either way.
+结论旁必写：置信度（§3.7）、总分及分档（§6）、层级与锁定核心词（§4）、阈值版本。
 
-- **Recommend:** start from a category, audience, or pain. Mine recurring problems, infer a product form, and decide whether it is worth a small test.
-- **Reverse:** start from a product or idea the user already has. Test it against the same gates and return the same report.
+**关卡状态**：`pass` / `fail` / `unverified` / `not evaluated`；特殊状态见各关。
+**停止规则**：任一关 `fail`/`unverified` 即停（关 5 除外）；报告仍完整输出，未到达章节写"**未评估——停在第 N 关**"。
 
-If the user only names a market or says "find me a product," use Recommend. If they paste a product, brand, listing, or concept, use Reverse.
+**判定顺序（命中即止）**
+1. 属 §0 不适用，或主卖点依赖医疗/功效/杀菌宣称（且不被允许）→ **淘汰**（通常关 0.5 命中）。
+2. 任一关 `fail` → **淘汰**。
+3. 任一：已评估关为 `unverified`；关 0 `unverified`；关 7 `incomplete`；总分不可算；无浏览能力 → **证据不足先停**。
+4. 关 0.5、1、2、3、4、6、7、8 全部 pass/complete → **值得小规模测试**。
+   - 8b 可 pending；商标注册检索非前提。
+   - 置信度**低**或总分 **<2.5**：追加"开测前先补：{缺口/短板}"，关 9 **只允许阶段 1（0 预算）**；阶段 1 通过且缺口补齐后才可进付费阶段。
+5. **8b 报价回来后**：中位报价 > EXW_max → 8b `fail`，改**淘汰**；8.3 原为价格灰区 `unverified` 且中位报价 ≤ EXW_max → 8.3 改 `pass`，按第 2–4 步重判。
+6. 关 9 触发 kill → 追加"测试结果：停止"，不回溯改选品结论。
 
-## Inputs
+## 2. 输入与能力自检
 
-- Category, or products and brand names to exclude or that were already tried
-- Target market (if unspecified, default to English-speaking D2C markets, commonly the US, UK, and Australia). Canada, Ireland, and New Zealand may be added when the user asks; they are optional, not required defaults
-- Price band or budget, if any
-- Whether medical, hair-growth, or other efficacy claims are allowed as selling copy
-- Report language, if any
+报告开头声明有无网页浏览/搜索工具。**无浏览能力**：只输出检索计划（`build_search_urls.py` 生成的 URL）+ 待填证据台账；结论固定"证据不足先停"；不得用记忆填任何关卡。
 
-If a key input is missing, use a reasonable default from context and state it in the report. Do not block reversible work just to ask more questions.
+**输入与缺省**（有缺省就推进，报告注明采用的缺省）：
 
-## Principles
+| 输入 | 缺省 |
+|---|---|
+| 模式 | 只给市场/"帮我找" → 推荐；给产品/链接/概念 → 反推；给历史案例集 → 回测（§11） |
+| 品类/人群/痛点；已排除品牌 | 无（推荐模式走关 0） |
+| 目标市场 | US、UK、AU。IE 用 UK 站，NZ 用 AU 站；只做 CA 用 US 口径，置信度最高中 |
+| 零售价带 | $20–$80【假设】 |
+| 允许功效/医疗/杀菌宣称 | 不允许 |
+| 首批预算；报告语言 | 未给预算则不花费；语言跟随提问，无法判断用英文 |
 
-- The main path starts from pain: find problems current products handle poorly, then infer form and brand. Sizing a large market first is only a cross-check, not a required starting point.
-- Social evidence is limited to exactly three channels: Reddit, TikTok, and YouTube. Do not use Pinterest, Instagram, Facebook organic, or other social networks by default. The main ecommerce channel is Amazon US, UK, and Australia (add `.ca` only when the user asks). Other retailers are optional supplements, not defaults. Trend charts and videos alone are not enough to call a pain real.
-- Reddit and YouTube show unprompted pain and how people use a product. TikTok is for content heat (hooks already running, short-form activity), not a substitute for those pain channels. Absolute search volume and ad-auction competition confirm demand size. Google Trends is optional direction, not a required gate.
-- Collect transcripts, volumes, prices, and reviews from pages or dedicated tools. The model only clusters, judges, and writes the conclusion. It does not invent evidence.
-- After the form and the logistics/education screen both pass, gates 5–7 may run in parallel. If one of them fails, is unverified, or (for gate 7) is incomplete, finish any of 5–7 already in progress, then stop before gate 8. Gate 8 stays after those. Gate 8b is a supplier-quote follow-up and is not required to conclude **worth a small-scale test**. Gate 9 is always last and must not run if gate 8 or any earlier gate failed or was unverified on a must-have fact. A pending 8b does not block gate 9 or that verdict.
-- Prefer public pages, official APIs, or a constructed search URL that a person or browser then opens. If a page is blocked or requires login, record the gap and treat the missing fact as unverified. Never sign in to or automate an Amazon account, and never pass Amazon cookies to a script. The default Amazon review path is public "Customers say" plus featured reviews, and manual signed-in browser viewing of 2–3 star reviews on the top 3–5 competitors. Helium 10, Jungle Scout, and Sellersprite are optional accelerators only when the user already has an account. An optional, off-by-default helper (`scripts/fetch_amazon_reviews.py`) may call a user-supplied ScrapingBee or Apify key for logged-out public review text. Automated scraping of Amazon violates Amazon's Conditions of Use and can lead to IP or account blocks; the user must pass `--accept-risk` with their own key and accepts that risk. Record the review source in the report and say when coverage is partial.
-- Official APIs for Reddit and the Meta Ad Library are optional accelerators when the user already has approved credentials. They are not required to finish a run, and you should not wait on API review before starting the gates. If credentials are missing, use public pages and record the gap. TikTok's Research API is limited to approved academic or non-profit researchers and is not a commercial selection tool. Amazon has no official API for 2–3-star review text. Official trademark name search has no public API at USPTO, UK IPO, or IP Australia; use each official search page in a browser after a product is picked, if a name will actually be used. Do not call undocumented internal search endpoints. Trademark search is not part of the selection verdict.
-- Default to free, publicly reachable tools. Paid rank, review, or keyword suites are optional upgrades, never required dependencies for a complete run.
-- Every report must list which required channels actually returned data and which failed (channel coverage), and which Amazon review source was used. Missing must-have evidence for an evaluated gate means **insufficient evidence — stop for now**, not a guessed pass.
-- Shipping weight, restricted goods, return or hygiene rules, and market-education cost can kill an otherwise valid pain-plus-demand idea. Screen them early, before deep brand work.
-- During selection, judge price feasibility with a competitor-price teardown: dated competitor shelf prices, then a back-calculated target landed cost and allowable ex-factory range. State every assumption percentage (marketplace fees, shipping, returns, ads, margin). Never present those percentages, or the resulting ceilings, as quotes or as verified factory costs.
-- Official trademark and name clearance happen after you pick the product. They are optional in the selection report and must not affect the verdict. Gate 7 may list brief, uncleared name ideas; it must not run a trademark search.
-- Third-party trend blogs, shop-sales snapshots, and traffic estimates (for example Nolyn, Trenz, or Similarweb estimates) are leads only. They must not be used as evidence that gate 1 or gate 2 has passed. Look the same claim up on a required channel before it counts.
-- Every visible price used as evidence must include the date it was seen and the marketplace or page. Do not treat an editorial or press price as a live transaction price.
+## 3. 证据标准
 
-## Gate status and verdicts
+### 3.1 来源分级
 
-Every evaluated gate gets exactly one status:
+| 级别 | 定义 | 可证明 | 不能证明 |
+|---|---|---|---|
+| **S** | 本会话用工具实际打开的一手页面：Amazon 商品页/评论/Q&A/"bought in past month"/价格；Reddit、YouTube 原帖原评论；官方法规、专利、商标、广告库页面 | 必须项。Amazon → 需求代理、差评、带日期价格；Reddit/YouTube → 痛点、失败品、自发点名；广告库 → 是否投放 | Reddit/YouTube 不证需求量；广告库不证销量 |
+| **A** | 用户自有账号工具导出、官方 API（标工具名） | 必须项 | — |
+| **B** | 插件搜索量、Trends、Similarweb、1688/Alibaba 公开报价、opt-in 抓取脚本（标 partial） | 辅助、看方向 | 不能单独过关 |
+| **C** | 趋势博客、销量快照、媒体报道价格、AI 摘要 | 仅线索，须回 S/A 复核 | 任何关卡 |
+| **X** | 模型推断、未打开页面、记忆 | — | 不得作证据 |
 
-- **pass** — the pass rule is met with evidence you actually opened.
-- **fail** — the fail rule is met.
-- **unverified** — a must-have fact could not be checked (blocked page, login wall, unpaid data, or missing source).
-- Gate 7 uses **complete** or **incomplete** instead of pass or fail. Incomplete is treated like unverified when choosing the verdict.
-- Gate 8b uses **pending**, **complete**, or **fail** (or **not evaluated** if gate 8 did not pass). **pending** is not unverified and does not block a test verdict.
-- Gates not reached are **not evaluated**.
+TikTok 只作佐证/钩子参考，不用 TikTok Research API；默认不用 Pinterest/Instagram/Facebook 自然流量。
 
-Must-have facts are the ones named in each gate's Pass or Complete rule. Optional extras (for example Google Trends in gate 2, or brand-name candidates in gate 7) may stay unverified or omitted without failing the gate if the must-have evidence is present.
+### 3.2 证据台账
 
-Verdict mapping:
+`E-编号 | 级别 | 渠道 | URL | 打开日期(时区) | 工具调用# | 市场 | 原文摘录或数值 | 归属簇/关卡`
 
-| Outcome | Verdict |
-| --- | --- |
-| Any of gates 1–3, 5, or 6 **fail** | **reject** |
-| Gate 4 **fail** because shipping, restrictions, returns, or education cost is clearly unworkable at a realistic price | **reject** |
-| Gate 4 risk looks material but the cost cannot be verified | **insufficient evidence — stop for now** |
-| Any evaluated must-have gate is **unverified**, or gate 7 is **incomplete** (a **pending** 8b does not count; a missing trademark search does not count) | **insufficient evidence — stop for now** |
-| Gates 1–7 pass or are complete, and gate 8 **pass** | **worth a small-scale test**. Gate 8b may still be **pending**. Gate 9 need not have been entered. Official trademark search is not required for this verdict. |
-| Gate 8 **fail** | **reject** when evidence you opened already shows a clearly closed regulatory path, a patent that would block the proposed form, or a competitor-price back-calculation that leaves no room under the stated assumptions. |
-| Gate 8 **unverified** | **insufficient evidence — stop for now** (the regulatory path, a patent quick look on the core feature, or a competitor-price sketch grounded in visible dated shelf prices could not be completed). Do not invent MOQ or ex-factory cost to force a pass. Do not fail or un-verify this gate for lack of a trademark search. |
-| Gate 8b later **fail** (quotes received, and verified costs cannot work) | **reject**, even if an earlier draft had said the idea was worth a test. |
+实质判断须引 E-编号或标【未核实】；S 级无工具调用记录 → 降 X。
 
-Do not require gate 8b to be complete, or gate 9 to have been entered, in order to conclude **worth a small-scale test**. Gate 8b stays **pending** until quotes are in hand. Gate 9 is the test plan that follows the test verdict. If you stop early, still output every report section; unreached sections must be exactly: **Not evaluated — stopped at gate N**. Older facts files may still number the desk check as **8a**; treat **8a** as the same gate as **8**.
+### 3.3 计数、独立性与时效
+- 计数须附原始条目清单，否则视为"未读"。
+- 只计 1 条：同一作者、同帖楼中楼、同创作者多条视频、同品牌多变体 listing。每条证据只归一簇。
+- 时效：社交/评论近 24 个月（近 12 优先）；价格 14 天内【待回测】。
+- 降权/剔除：Vine/激励评论、短期集中好评、软广/赞助、1 星物流/破损差评。
 
-## Channel roles, minimum evidence, and fallbacks
+### 3.4 反证义务（关 1 必做；关 5/6 新证据回写关 1）
 
-Required social channels (exactly these three): Reddit, TikTok, YouTube. Required ecommerce channel: Amazon US / UK / AU. Pinterest, Instagram, Facebook organic, and other social networks are not used by default. Meta Ad Library and Google Ads Transparency Center are brand-vacuum and ad-signal tools, not social evidence channels. They do not prove pain or paid demand and cannot replace Reddit, YouTube, or Amazon reviews. Similarweb and Google Trends are optional leads only.
+**检索**：社交 `"{品类} that actually works"`、`"finally found"`、`"solved my {痛点}"`、`"best {品类}" {year}`；Amazon 读 top 竞品 4–5 星中涉及该痛点的评论。每个检索式贴 URL + 前 5 条摘要，未贴 → 关 1 `unverified`。
 
-| Channel | What it proves | Not what it proves |
-| --- | --- | --- |
-| Reddit | Unprompted pain, failed products, workarounds | Demand volume or willingness to pay |
-| YouTube | How people use a product and what they complain about in situ; unprompted brand names (feeds gate 5) | View counts as demand volume |
-| TikTok | Content heat: hooks already running, short-form activity around the pain | A substitute for Reddit or YouTube pain evidence; profit |
-| Amazon US/UK/AU | Paid demand (rank, review velocity, listing density), 2–3 star / bad-review text, and dated shelf prices | An official demand-volume number; a complete star-filtered review history from public pages alone |
-| Meta Ad Library | Whether a competitor is running Meta ads, and visible creative longevity (gate 5) | Pain, paid demand, or profit |
-| Google Ads Transparency Center | Whether a competitor advertises on Google surfaces, visible ad copy, and whether a landing looks like a brand site or Amazon (gate 5) | Pain, paid demand, bid keywords, or spend. Complements Meta Ad Library; does not replace it, Reddit, YouTube, or Amazon reviews |
+**判定**（解决品须在 K 的 top 10 自然位内）满足任一即该簇"已被解决"，不得作主簇：
+- (a) 解决品近 12 个月 1–3 星评论提及该簇比例 <5%（分母须 ≥20，否则不适用）；
+- (b) 点名解决品的独立"已解决"证据 ≥3 条，且 ≥ 该簇痛点独立证据数的 50%。
 
-Minimum evidence and fallbacks:
+数值均【待回测】。
 
-| Gate | Must-have evidence | Fallback | If the must-have is missing |
-| --- | --- | --- | --- |
-| 0 | At least one of: Amazon Movers & Shakers, TikTok Creative Center, Reddit pain-pattern posts; Google Trends optional | Use only the signals you can open | If none of the named signals open: **insufficient evidence — stop for now** |
-| 1 | Recurring pain on Reddit and/or YouTube, **and** Amazon review evidence for the same pain (2–3 star text preferred) | Public "Customers say" plus featured reviews, labelled **partial**, if the 2–3 star filter is behind a login and no signed-in session or optional tool is available. TikTok comments may support pain but do not replace Reddit or YouTube | If Amazon review evidence and both social pain channels fail: **unverified** → **insufficient evidence — stop for now** |
-| 2 | Amazon paid-demand proxies (rank, review velocity, listing density) showing people already look for a solution and demand is not clearly fading | Keyword volume or ad-auction figures when visible, labelled as estimates. Google Trends is optional direction only | If you have no Amazon demand proxies and no other magnitude: **unverified** → **insufficient evidence — stop for now** |
-| 3 | A form that maps to the pain and a difference checkable on Amazon competitor pages | — | Fail if it is only a reskin |
-| 5 | Shelf and routine-content vacuum judgment, **plus** a standalone-site check for each of the top 3–5 Amazon sellers (own site or none found; Shopify or not, if a site exists; Meta Ad Library ads; Google Ads Transparency Center ads; on-site reviews on that brand site) | Similarweb is optional and never proof of vacuum. A timeout or empty Ads Transparency page is unverified, not a “no ads” finding. Record “no ads found” only after the domain, brand name, legal company name, and Amazon seller-name variants have been tried in the target-market region and then Anywhere | If the required site/ads/on-site-review check cannot be completed: **unverified** → **insufficient evidence — stop for now** |
-| 6 | A verifiable difference that addresses **repeated** complaints in the top 3–5 competitors' 2–3 star (or otherwise bad) reviews, plus dated shelf prices | Public "Customers say" plus featured reviews, labelled **partial**, if star-filtered text cannot be opened | If you cannot read those complaints at all: **unverified** → **insufficient evidence — stop for now**. Fail if the difference is only a slogan, already on a competitor page, or does not hit those repeated complaints |
-| 8 | Regulatory path, patent quick look, competitor-price benchmark from dated Amazon (or other opened) shelf prices | — | Unverified if those cannot be completed |
+### 3.5 Amazon 评论来源与覆盖度
+来源优先级：① 公开 "Customers say" 与精选评论；② 用户在自己已登录浏览器手动查看；③ 用户已有卖家工具，或 `scripts/fetch_amazon_reviews.py`（用户自供 key + `--accept-risk`，记 B 级、partial；自动抓取违反 Amazon 使用条件，风险用户自担）。
+覆盖度：**full** = top 3 竞品各读 ≥20 条 1–3 星【待回测】；否则 **partial**。
 
-In the report, fill **Channel coverage** (which of Reddit, TikTok, YouTube, Amazon, Meta Ad Library, and Google Ads Transparency Center actually returned data, and which failed) and **Review source** (`public Customers say / featured reviews`, `manual signed-in browser`, `seller tool` such as Helium 10 / Jungle Scout / Sellersprite, or `scraper`, plus whether coverage is partial). A failed must-have channel is not a silent skip.
+### 3.6 数据缺失与降级
+1. 没读到写"未读"，禁止外推。
+2. 比例仅在分母 ≥20 时使用，否则只报绝对数（分母 20 时单条≈5pp）。
+3. 取整：依赖【假设】的值标【假设派生】；结论句与评分只引取整值（金额 $0.5、比例 5pp）；上限类、盈亏平衡类向下取整；内部计算用未取整值。
+4. 关键输入缺失不补猜，按关卡规则记 `unverified`。
+5. 尺寸/重量为【假设】只处罚一次：关 4 记黄灯，由关 8.3 记 `unverified`。
 
-## Tooling (free first)
+### 3.7 置信度（描述性）
+制度性限制（8b 前经济封顶、R 只能 B 级、关 5 竞争缺省分）不计入置信度，只在评分卡注明。
 
-Use these defaults in v1. Paid alternatives may be added in the report as optional follow-up, not as blockers.
+| 档位 | 条件 |
+|---|---|
+| **高** | 必须项全 S/A（**R 除外**）、评论覆盖 full、反证完成、在适用范围内 |
+| **中** | 任一：覆盖 partial；阈值外推（§4）；只做 CA；R 含组件相加；关 3 可复现性【假设】；关 2 fad 预警；关 4 贴身衣物黄灯 |
+| **低** | 命中 ≥2 条"中"条件 |
 
-| Need | Default (free) | How to use |
-| --- | --- | --- |
-| Pain in the wild | Reddit and YouTube public search; Amazon 2–3 star / bad reviews | Follow `references/` playbooks. Build URLs with `scripts/build_search_urls.py`. TikTok is for content heat, not the primary pain source. |
-| Content heat | TikTok public search and, for gate 0, Creative Center if it opens | Hooks and short-form activity. Not a substitute for Reddit or YouTube pain. |
-| Demand / search | Amazon US/UK/AU rank, review velocity, and listing density; Google Search plus a free volume overlay when available; Google Trends for direction | Label third-party or extension figures as estimates. Never invent official Keyword Planner volumes. |
-| Reviews and competitors | Default: public "Customers say" plus featured reviews, and manual signed-in browser viewing of 2–3 star reviews on the top 3–5 competitors | See `references/amazon.md`. Record the review source and say when coverage is partial. Optional accelerators: Helium 10, Jungle Scout, or Sellersprite when the user already has an account; or `scripts/fetch_amazon_reviews.py` if the user has opted in at their own risk. Capture dated shelf prices for the gate 8 cost benchmark. |
-| Brand-site and ad check (gate 5) | Each top Amazon seller's standalone site (Shopify or not), Meta Ad Library, Google Ads Transparency Center, and on-site reviews | Required for gate 5. See `references/google-ads.md` and the Meta notes in `references/tools.md`. These ad libraries are ad signals, not social evidence, and do not prove pain or paid demand. Similarweb remains optional and is not vacuum proof. |
-| Site traffic | Similarweb free snapshot | If the free view is empty or paywalled, mark traffic as unknown. Treat figures as estimates and as leads, not as gate 1–2 evidence. |
-| Patents (gate 8) | Google Patents | Quick look for utility or design patents that would block the proposed form or its core feature. |
-| Trademarks (after you pick the product) | Official trademark search in a browser (USPTO, UK IPO, IP Australia; add CIPO, IPONZ, or EUIPO when those markets are in the run) | Optional brand-launch checklist only. Not a selection gate, and not part of the verdict. `scripts/build_search_urls.py --names` prints the official start pages. |
+## 4. 品类分层、核心词与门槛
 
-Channel playbooks: `references/reddit.md`, `references/amazon.md`, `references/tiktok.md`, `references/youtube.md`, `references/google-ads.md`. Tool notes: `references/tools.md`.
+**锁定核心词**：关 0.5 选定**一个**目标市场核心词 K 并记录搜索 URL。层级、关 2、关 3/6 及 §3.4 的 top 10 只用 K；其他词仅佐证，不得过门槛。
 
-## Gates
+**分层**：K 的 top 10 自然位价格中位数锁层，之后不得改层/改词。T1 <$35；T2 $35–$80；T3 >$80【待回测】。
+**适用范围**：US/UK/AU、零售价 $15–$150；超出照用，标"阈值外推"。
 
-### 0. Pick a category (recommend mode only, when none is given)
+**关 1 门槛**（主簇须全满足且未被反证推翻；全【待回测】）
 
-If recommend mode already has a category, audience, or pain, skip this gate and start at gate 1. If the user asked you to find a product and named no category, list 3–5 candidates from these free signals (use only the ones you can actually open):
+| 项 | T1 | T2 | T3 |
+|---|---|---|---|
+| 社交独立证据（Reddit+YouTube） | ≥6 | ≥5 | ≥4 |
+| 社交来源分布 | ≥2 子版块或 ≥2 创作者 | 同左 | 同左 |
+| Amazon 竞品覆盖 | ≥3（只读到 3 个时 ≥2） | 同左 | ≥2 |
+| Amazon 提及数或占已读差评比例 | ≥8 条或 ≥15% | ≥6 或 ≥12% | ≥4 或 ≥10% |
 
-- Amazon Movers & Shakers on the target marketplace
-- Google Trends rising or breakout queries, when available
-- TikTok Creative Center, if the page opens
-- Reddit posts matching pain patterns such as "wish there was"
+覆盖 partial 时提及数下限 ×0.6【待回测】后向上取整。
 
-`scripts/build_search_urls.py --discover` prints these destinations. Score each candidate on season (including inverted seasons for Australia versus the US and UK), apparent pain density, and logistics risk. Pick one, write down why, and then run gates 1–9 on that pick. Third-party shop-trend articles may suggest names to look up; they are not themselves a validated signal.
+**关 2 门槛**（K 前 10 自然位；全【待回测】）
 
-This gate is **complete** when a pick and a reason are written down. If you cannot open any of the named signals, the run stops with **insufficient evidence — stop for now**.
+| 项 | T1 | T2 | T3 |
+|---|---|---|---|
+| US "bought in past month" | ≥2 个 1K+ 或 ≥4 个 500+ | ≥2 个 500+ 或 ≥4 个 100+ | ≥2 个 100+ 或 ≥3 个 50+ |
+| UK/AU 同标签 | ≥2 个 200+ | ≥2 个 100+ | ≥2 个 50+ |
+| 无标签：评论数 | ≥3 个 listing ≥500 | ≥3 个 ≥300 | ≥3 个 ≥100 |
+| 无标签：近 90 天新增评论 | 其中 ≥2 个 ≥15 | ≥2 个 ≥10 | ≥2 个 ≥5 |
 
-### 1. Define the category and mine the pain
+标签阶梯：50+ < 100+ < 200+ < 500+ < 1K+ < 2K+ < 5K+。
 
-Sources: Amazon 2–3 star (or otherwise bad) review text, return reasons, and Q&A; Reddit threads; YouTube comments, titles, and transcripts. TikTok may support the same theme as content heat, but it does not replace Reddit or YouTube.
+## 5. 流程
 
-For Amazon reviews, use this default path and record which source you used: public "Customers say" plus featured reviews on the product page, **and** manual signed-in browser viewing of 2–3 star reviews on the top 3–5 competitors. If the star filter stays behind a login, keep the public snapshot, label coverage **partial**, and do not invent filtered review text. Optional accelerators, only when the user already has access or has opted in: Helium 10, Jungle Scout, Sellersprite, or `scripts/fetch_amazon_reviews.py`. Prefer 2–3 star text for unmet jobs; treat 1-star shipping-and-packaging rants as secondary.
+**顺序**：0 → 0.5（含关 4）→ 1 → 2 → 3 →（5、6、7 并行）→ 8 → 8b → 9。
+**并行回写**：关 5/6 回写致关 1 改 `fail` → 立即停止，已写的 6/7 保留并标"已作废（关 1 回写失败）"，按 §1 重判。关 6 或 7 失败 → 写完已开始部分，停在关 8 前。
 
-Pass: the same pain is mentioned repeatedly on Reddit and/or YouTube, Amazon review evidence supports that it is still unsolved, and current products clearly leave it unsolved.
+### 关 0｜选赛道（仅推荐模式且未给品类）
+1. 运行 `python scripts/build_search_urls.py --discover --markets us,uk,au`。
+2. 打开信号源：Movers & Shakers、Reddit "wish there was" 类句式、TikTok Creative Center（可选）、Trends（可选）。
+3. 列 3–5 候选，各记痛点线索数、需求档位、关 0.5 结果、季节性（含 AU 反季）。
 
-Fail: only scattered complaints, or a hot category with no concrete problem.
+排序：无红灯 → 需求档位高 → 线索多。
+状态：`complete` = ≥1 信号源已打开且选出候选并写理由；`unverified` = 无信号源能打开。首选失败可在同报告换下一个，最多 3 个。
 
-If you cannot get Amazon review evidence (even the public "Customers say" fallback) and cannot get recurring pain from Reddit or YouTube, mark this gate **unverified**.
+### 关 0.5｜预筛、锁词锁层（必做）
+1. 范围：命中 §0 不适用或依赖宣称 → `fail`。
+2. 关 4 物流：任一红灯 → `fail`。
+3. 按 §4 锁 K 与层级，记录 top 10 价格（同时作 P 初始候选）。
+4. IP/品牌依附粗筛：外观与头部竞品高度近似 → `fail`；兼容/替换配件（如 "for Stanley"）→ 标"**品牌依附**"，关 2 加查宿主趋势，关 8.2 加查商标。
 
-### 2. Confirm demand exists and is not clearly fading
+`pass` = 无否决；`unverified` = 拿不到 top 10 价格，或红灯级风险无法核实。
 
-Sources: keyword volume and ad-auction or competition signals when available; ecommerce rank, review velocity, and listing density as proxies; Google Trends only as a direction check.
+### 关 1｜痛点聚类
+1. 采集 Reddit、YouTube（标题/评论/字幕）、Amazon top 3–5 竞品差评；TikTok 只佐证。
+2. 聚类 P-1、P-2…，每簇一句："用户想完成什么任务 + 现有产品在哪失败"。
+3. 粒度：按"同一失败任务、同一根因、可被同一设计差异解决"合并（例：勒、下滑、尺码不准同属"支撑结构不贴合"则合并）；根因不同不合并；每次合并/拆分写一句理由，台账保留子标签。
+4. 每簇计数（附清单）+ §3.4 反证。
 
-Pass: people are already looking for a solution, and demand does not look like it has peaked and collapsed.
+`pass` = 主簇达本层门槛且未"已解决"；`fail` = 未达门槛、只有热度无具体问题、或"已解决"；`unverified` = 两路证据都拿不到，或未贴反证检索。
+输出：簇表（每簇 ≤3 条原文 + E-编号）、主簇、用户原话词库（禁自造口号）。
 
-Fail: volume is tiny, clearly declining, or you only have relative trend lines with no magnitude and cannot backfill other demand evidence.
+### 关 2｜需求存在且未衰退
+必须项：K 达 §4 本层门槛，S 级、目标市场站点读取。首页广告位 ≥4【待回测】仅佐证。
 
-For Australia, treat seasons as inverted relative to the US and UK. A US or UK autumn or winter peak does not by itself show Australian demand in the same calendar months. Say whether you are looking at Australia's in-season or off-season window.
+| 情形（全【待回测】） | 条件 | 处理 |
+|---|---|---|
+| 慢衰退 | Trends 近 12 月均值较前 12 月降 >30% **且** top 3 近 90 天新增评论合计 < 前 90 天的 60% | `fail` |
+| fad 预警 | 近 24 月内有 Trends 峰值，且近 3 月均值 ≤ 峰值 3 月均值的 50% | 预警，置信度最高中 |
+| fad 确认 | fad 预警 **+** 评论速度下滑（同上口径） | `fail` |
+| 品牌依附配件 | 宿主出现 fad 预警 | 视同本品 fad 预警 |
 
-### 3. Infer the product form
+仅 Trends 下滑不判 `fail`。AU 注明在季/淡季，不迁移 US/UK 峰值。
+`fail` = 未达门槛或慢衰退/fad 确认；`unverified` = 无任何 Amazon 需求代理。
 
-Translate the pain into what to make, and what not to make.
+### 关 3｜反推产品形态
+写清"做什么、不做什么"，列 1–3 个可核查差异，每个属结构/尺寸体系/材料/组件配件/使用场景之一，并映射痛点簇 ID。
 
-Pass: the form maps to the pain, and the difference from current forms can be stated in plain language. A real difference is something a buyer or a factory can check on a competitor page: construction, a sizing system, materials, or the occasion it is made for.
+**pass**（全满足）：
+- **结构判定**：K 的 top 10 中无竞品在**结构/规格上实际实现**该差异；依据主图、细节图、规格、视频或 Q&A，文字宣称（如 "easy to clean"）不算；逐个记录已核对 listing 与依据（关 6 不再重复）。
+- **可验证**：买家看图/规格可验证。
+- **可复现**：≥1 个已在售产品（可跨品类）用同类结构/工艺，附 E-编号；找不到标【假设】，置信度中，留 8b 验证。
 
-Fail: the form does not address the pain, or it is only a reskin of products that already exist. A new slogan, a colorway, or a claim already printed on competing listings is a reskin. If every named difference is already visible on a current product page, this gate fails.
+**fail**（任一）：换皮或照抄竞品已实现结构；差异无对应痛点簇；核心差异是竞品外观/商业外观。
 
-### 4. Screen logistics and market-education cost
+### 关 4｜物流与履约（在关 0.5 执行）
+阈值【待回测】；FBA 尺寸段以官方定义为准。
 
-Do this before brand work and deep competitive work.
+| 项 | 绿 | 黄（计入 §7 成本） | 红（`fail`） |
+|---|---|---|---|
+| 包装重量 | ≤0.5 kg | 0.5–2 kg，或尺寸/重量【假设】 | >2 kg 且零售价 <$60 |
+| 尺寸段 | 小号/大号标准件 | 接近大号标准件上限 | 超大件且零售价 <$100 |
+| 危险品 | 无 | 纽扣电池、少量液体（需 SDS） | 锂电池无 UN38.3 路径、气雾剂、易燃液体 |
+| 易碎/温控 | 否 | 需加强包装 | 需冷链 |
+| 退货/卫生 | 非穿戴 | 服装鞋类（退货 15%）；**贴身衣物或尺码复杂**（25%【待回测】，置信度中） | 不可二次销售且无法退货处理的卫生品 |
+| 市场教育 | 已有明确搜索词 | 需演示，短视频可讲清 | —（无搜索词由关 2 兜底） |
 
-Fail or stop if the idea is clearly expensive to ship or to explain relative to a realistic retail price: heavy or bulky goods, wet wipes and other liquids, batteries or hazardous materials, or a product that requires teaching a new habit before anyone will buy it. A trending, unbranded pain is not enough if fulfillment or education would dominate cost.
+`pass` = 无红灯；`fail` = 任一红灯；`unverified` = 存在**非尺寸类**红灯风险且无法核实。每项附 E-编号或【假设】。
 
-For apparel, footwear, and intimates, also screen return rate and hygiene rules. Many of these goods are non-returnable once worn, or have a return rate that can erase margin. If that risk is material and you cannot verify it, mark it unverified. If it is clearly unworkable at a realistic price, fail this gate.
+### 关 5｜品牌格局（评分输入，非关卡）
+1. ≥5 个 YouTube 测评/合集视频中统计品牌自发点名次数（附清单）。
+2. K 的 top 10 中头部单一品牌评论占比。
+3. 核查 top 3 卖家：独立站（有/无/URL）；Meta Ad Library 活跃广告数、最长投放时长；Google Ads Transparency 按域名 → 品牌名 → 公司法定名 → 店铺名，目标区域与 Anywhere 都查，记录每个 query URL。
 
-If shipping, returns, or education cost cannot be verified, do not invent it. Mark the uncertainty. If the risk looks material, the allowed conclusion at this gate is **insufficient evidence — stop for now**.
+规则：广告库超时/空白只记"未核实"；全部检索变体在两区域都返回 0 才记"未发现广告"。top 3 全查完 → `complete`，否则 `partial`（竞争空间最高 2 分）；**未做或无可引用证据** → 竞争空间**按 2 分计入**，评分卡注"关 5 缺失·缺省 2 分"，不因此判总分不可算。新"已解决"证据回写关 1。
 
-### 5. Brand vacuum
+### 关 6｜竞品矩阵与命中
+1. 竞品矩阵（top 3–5）：品牌、URL、市场、价格、日期、评分、评论数、尺寸段、主卖点、差评 Top 3 簇。
+2. 命中矩阵：差异 → 痛点簇 → 差评 E-编号。
 
-Look at routine content (especially YouTube), review roundups, and Amazon shelves for a brand people name unprompted, and whether that brand already solves this pain.
+`pass` = ≥1 差异命中达本层关 1 Amazon 口径的簇，且每个竞品有 ≥1 个带日期货架价；`fail` = 无差异命中重复出现的差评簇；`unverified` = 读不到差评（含公开 fallback）或货架价。
 
-For each of the top 3–5 Amazon sellers, also complete this required standalone-site check:
+### 关 7｜定位与宣称边界（`complete` / `incomplete`）
+必须项：目标用户（场景、身份、购买触发点）；跨品类审美参照（指名品牌+理由，不抄同品类老牌）；禁用宣称（医疗、功效、cure/treat/prevent、杀菌/抗菌（FIFRA）、未经认证的环保/安全）；允许宣称及所需证据。
+输出：一句话定位（用关 1 用户原话）；3 个痛点钩子；可选 ≤5 个名称候选，标"未检索的想法"。
 
-- Does the seller have its own brand site, or only an Amazon listing? Record the URL or write "none found."
-- If a site exists, is it Shopify or another stack, if you can tell? If you cannot tell, say so.
-- Does the brand appear in Meta Ad Library (active ads, rough count, and how long a creative or advertiser has been running, when visible)?
-- Does the brand appear in [Google Ads Transparency Center](https://adstransparency.google.com/)? Search the domain first; if that returns 0 results, retry the brand name, then the legal company name (for example `X LLC`, `X Inc`, `X Ltd`), then the Amazon seller or brand name from the listing. Try the target-market region, then Anywhere. Only record “no ads found” after all of those variants return 0, and list the exact queries and URLs. When ads are present, record the advertiser name as shown, verified status, ad count, formats, last-shown dates, verbatim example ad text, and the advertiser page URL. A top seller with no Google ads is only a supplementary vacuum signal, not proof of pain or demand. See `references/google-ads.md`. A timeout or empty page is unverified; do not invent ads.
-- Does that brand site have on-site reviews (not only Amazon reviews)?
+### 关 8｜案头核查（三项都 pass 才 pass）
+任一项 `fail` → `fail`；任一项 `unverified` → `unverified`。
 
-Pass: the checklist above is completed for those top sellers, and either no single dominant brand exists, or a dominant brand exists but its form or experience still misses this pain (partially clean).
+**8.1 合规**：按 §9 逐市场写法规、认证/检测、标签、是否 gated，各附 URL。路径关闭 → `fail`；无法确认 → `unverified`。
 
-Fail: a dominant brand has locked the category and already solved the pain. The presence of competitors alone is not a reason to reject.
+**8.2 IP 速查**（注明"速查，非法律意见"）
+- **专利**：Google Patents，≥3 组关键词 + 1 个 CPC，覆盖 US（含 design patent）；含 UK/AU 时加查 GB/AU/EP。记录检索式、日期、相关专利号；法律状态须打开专利页确认，否则写"状态未核实"。有效专利权利要求明显覆盖核心差异 → `fail`。
+- **兼容配件商标**（品牌依附必做）：USPTO/UKIPO/IP Australia 查宿主品牌注册；标题图片仅"compatible with {品牌}"类指示性使用，不用对方 logo 或易混淆外观；查 Amazon 同类配件被下架/投诉公开记录。宿主有公开配件维权记录且本品无法规避 → `fail`；无法确认 → `unverified`。
 
-If the required standalone-site, ads, or on-site-review check cannot be completed, mark this gate **unverified**. Similarweb snapshots are optional leads, not a substitute for the checklist.
+**8.3 单位经济**：见 §7。
 
-### 6. Contrast competitors and name the difference
+### 关 8b｜RFQ（不阻塞结论）
+见 §8。关 8 pass 后（记 `pending`）或 8.3 落入价格灰区时均可生成草稿（不发送）。状态：`pending` / `complete` / `fail`。
 
-Keep using Amazon reviews, returns, Q&A, and reputable roundups. The named difference must hit **repeated** complaints in the top 3–5 competitors' 2–3 star (or otherwise bad) reviews — not a slogan that ignores those complaints. Use the same default review path as gate 1, and record the review source and whether coverage is partial. Record dated competitor shelf prices and marketplaces; gate 8 will use them for the cost benchmark.
+### 关 9｜小规模测试（最后）
+见 §10。状态：`not_entered` 或各阶段结果。
 
-Pass: there is a verifiable difference in form, experience, aesthetic, price band, or use occasion — not a slogan — and that difference addresses repeated complaints in those competitors' bad reviews. The difference must be checkable on competitor pages (construction, sizing system, materials, or occasion), not only claimed in copy.
+## 6. 余量评分
 
-Fail: the only difference is a claim or a slogan, every claimed difference is already on a competitor page, or the proposed difference does not address those repeated bad-review complaints.
+物流、合规由关卡和成本处理，不参与评分。痛点余量与差异强度可引同一主簇（前者衡量强度，后者衡量命中）。
 
-If you cannot read those competitors' bad-review complaints at all (no signed-in 2–3 star text, no seller-tool export, no opted-in scraper, and no public "Customers say" or featured-review snapshot), mark this gate **unverified**.
+| 维度（权重/分档【待回测】） | 权重 | 1 分 | 3 分 | 5 分 |
+|---|---|---|---|---|
+| 痛点余量 | 25% | 刚过门槛 | 达门槛 2 倍且跨 ≥3 渠道 | 达门槛 3 倍以上且有"自制替代/反复换品"原话 |
+| 需求余量 | 20% | 刚过门槛 | 高一档，趋势平稳 | 高两档以上，且趋势或评论速度上升 |
+| 差异强度 | 20% | 1 个差异命中主簇 | 2 个差异命中，看图可验证 | 命中第一大差评簇，且需模具/结构改动 |
+| 竞争空间 | 10% | 单一品牌占 top 10 评论 ≥50% | 无主导品牌，头部有独立站和广告 | 头部以白牌为主，无独立站、无广告 |
+| 经济余量 | 25% | EXW_max÷R 在 1.0–1.15 | ≥1.3 | ≥1.6 |
 
-### 7. Positioning and claim boundaries
+- 2、4 分插值。总分 = Σ(分数×权重)，保留 1 位小数；每个分数引 E-编号。
+- 封顶/缺省（仅写评分卡）：8b 前经济余量最高 3；盈亏平衡 CPA <$5【待回测】时经济余量最高 2；关 5 partial/缺失 → 竞争空间最高 2，缺失按 2 计入；其他维度只有 B 级证据最高 3。
+- 竞争空间以外维度无证据 → 总分"不可算"。
 
-Write the target user, aesthetic references, and claims that must not be used (especially medical or efficacy claims). Brand-name candidates are optional and should stay brief if included. If you list names, label them **uncleared ideas**. Do not run an official trademark search at this gate; name clearance belongs in the post-selection checklist, after a product is picked.
+**分档**（仅标注/排序，非淘汰线）：≥3.5 强；2.5–3.4 可测；<2.5 弱·边缘（写短板维度；关 9 只允许阶段 1）。多候选按总分排序，同分经济余量高者优先。
 
-For aesthetic references, do not copy the look of established competitors in the same category. Borrow from a brand the target audience already loves in a *different* category — for example a pet product taking cues from Aesop or Muji, or a sports accessory taking cues from Rhode or Glossier. Name the reference brand and why this audience already likes it. The goal is a look that stands apart on the same shelf, not a reskin of a category incumbent.
+## 7. 单位经济（关 8.3）
 
-Complete: the write-up includes a target user, a cross-category aesthetic reference with a reason, and claim boundaries. Names are not required for a complete status.
+费率均为【假设】，可覆盖但须展示算式；真实报价只来自 8b。
 
-Incomplete: the target user, the aesthetic reference and reason, or the claim boundaries are missing. Missing names do not make this gate incomplete.
+**输入**
+- **P**：top 3 竞品带日期货架价中位数（S 级），或用户指定。
+- **R**：≥3 条 1688/Alibaba 公开报价中位数（B 级），取最接近首批数量的档。须含差异结构成本：参考款缺差异结构/组件时加组件参考价（置信度中）；新结构无整品参考时用组件价相加。
+- **HTS 与关税**：HTS 编码、关税合计（含 301 等附加税）、查询日期、来源 URL（S 级），或用户提供值。**缺失 → 8.3 `unverified`**。
 
-### 8. Desk check: regulatory path, patents, and competitor-price cost benchmark
+| 项 | 默认 | 依据 |
+|---|---|---|
+| 佣金 | 15% | 多数品类标准佣金率，按品类费率页核对 |
+| FBA 配送费 | 按尺寸段查公开费率页（S 级，记日期） | 官方费率 |
+| 仓储 | 2% | 【待回测】 |
+| 退货损耗 | 5%；服装鞋类 15%；贴身衣物/尺码复杂 25% | 【待回测】 |
+| 包装与认证分摊 | 3%（黄灯或需检测时上调并写原因） | 【待回测】 |
+| TACoS | 基准 15%；保守 +10pp | 【待回测】 |
+| 利润垫 | 基准 20%；保守 10% | 【待回测】 |
+| k = 头程费率 + 关税率 | 头程 EXW 的 15%【待回测】+ 实查关税率 | 关税不得用默认值 |
 
-Do this after gates 5–7. In the report and facts file this gate is numbered **8**. Older files may still use **8a**; treat that as the same gate. Official trademark search is not part of this gate and must not affect its status or the verdict.
+**公式**
+- F = P×(佣金+仓储+退货+包装) + FBA；L = EXW×(1+k)；M0 = P − F − L
+- CM = M0 − P×TACoS（仅基准情景展示）
+- 盈亏平衡 ACoS = M0÷P；盈亏平衡 CPA = M0（与 TACoS 口径不同，不得混用）
+- **EXW_max = (P − F′ − P×(TACoS+10pp) − 10%×P) ÷ (1+k)**，F′ 按退货×1.5 计算
 
-State the regulatory path for the target markets, especially efficacy and medical-device language.
+**判定**（1.5 倍灰区【待回测】）：`pass` = R ≤ EXW_max；`fail` = R > 1.5×EXW_max 或 EXW_max ≤ 0；`unverified` = EXW_max < R ≤ 1.5×EXW_max（交 8b）、无 R 也无组件参考价、P 或尺寸/重量为【假设】、缺 HTS/关税查询。
 
-Search Google Patents for utility or design patents that would block the proposed form or its core feature. A blocking patent can kill the product form, so keep this quick look in the selection desk check.
+**示例**（全假设，k=0.40 仅演示，非关税事实）：P=$40，FBA=$5.50【假设】→ F′=40×27.5%+5.50=$16.50；EXW_max=(40−16.50−10−4)÷1.40≈6.79，结论句写≈**$6.5**【假设派生】；EXW=6.79 时 F=$15.50，M0=40−15.50−9.50=$15 → 盈亏平衡 ACoS≈35%、CPA≈$15；若 R=$5，EXW_max÷R≈1.36 → 经济余量 3 分档。
 
-Then build a competitor-price cost benchmark (a price-based teardown):
+## 8. 供应链 RFQ（关 8b）
 
-1. Start from dated competitor shelf prices you actually opened (price, marketplace or page, and date seen).
-2. Back-calculate a target landed cost and an allowable ex-factory cost range.
-3. State every assumption percentage you use — typically marketplace fees, shipping or fulfillment, returns, ads, and target margin. If you also assume inbound freight or duties, say so.
-4. Show the arithmetic so a reader can see how the shelf price became the cost ceiling.
-5. Label every percentage and every resulting ceiling as an **assumption**, never as a quote or a verified factory cost.
+- 模板 `templates/rfq(.zh).md`；规格对标"竞品 X @ $Y（站点、日期）"；目标价写 < EXW_max，标为假设上限，非报价。
+- ≥3 家供应商，每家 ≥2 个数量档。报价须列：MOQ、分档价、打样费与周期、大货周期、认证检测费、付款条件、工厂所在地、是否做过同类结构（验证关 3 可复现性）。
+- 不得索要他牌模具或机密规格；未经用户同意不得发送。
+- 核验：营业执照、实地/视频验厂、同类出货记录、检测报告有效期、样品与规格书逐项比对。
+- 报价回来：用首批数量档中位报价替换 R，重算 §7，按 §1 第 5 步改判；MOQ×L 超首批预算标红提示，不自动淘汰。
 
-You may use clearly labelled starting percentages when you do not yet have better ones, as long as you say they are assumptions and you show the numbers you used. Do not invent MOQ, an ex-factory quote, or a margin presented as fact.
+## 9. 合规速查（关 8.1，按品类勾选）
 
-Illustrative shape only (replace every figure with the assumptions you are actually using): if a competitor is $40 on Amazon US on a stated date, and you assume marketplace fees 15%, fulfillment 10%, returns 5%, ads 20%, and a 25% margin target, then 75% of retail is spoken for and $10 is the implied landed-cost ceiling before inbound freight and duties. Those percentages and the $10 ceiling are assumptions, not quotes.
+| 风险 | US | UK | AU |
+|---|---|---|---|
+| 儿童用品（≤12 岁） | CPSIA、CPC、第三方检测、追踪标签 | UKCA/玩具安全法规 | ACCC 强制标准 |
+| 化学品与材料 | Prop 65（CA）；食品接触材料符合 FDA | UK REACH | 视品类 |
+| 杀菌/抗菌/驱虫宣称、UV 消毒器具 | EPA/FIFRA：农药注册或农药器械规则，Treated Article 豁免边界 | GB BPR（HSE） | APVMA |
+| 化妆品/个护 | MoCRA | UK Cosmetics Regulation、责任人 | AICIS；涉功效 TGA |
+| 电子/带电 | FCC；锂电池 UN38.3+SDS | UKCA、WEEE | RCM |
+| 医疗/功效措辞 | FDA | MHRA | TGA |
+| 纺织品 | 纤维成分与产地标签 | 纺织品标签规定 | 产地与护理标签 |
+| 平台 | gated 品类、危险品审核；兼容配件商标投诉风险；Brand Registry 属选品后步骤 | 同左 | 同左 |
 
-Pass: the regulatory path is stated, a patent quick look on the core feature was actually done, and a back-calculation from visible dated shelf prices still leaves room under the stated assumptions.
+每项写"适用/不适用/未核实"+ 依据 URL。
 
-Fail: evidence you opened already shows a clearly closed regulatory path, a patent that would block the proposed form, or a competitor-price back-calculation that leaves no room under the stated assumptions.
+## 10. 小规模测试与 kill（关 9）
 
-If the regulatory path, the patent quick look, or a sketch grounded in visible dated shelf prices cannot be completed, mark gate 8 **unverified**. Do not mark this gate unverified or failed because a trademark search was not done.
+前置：结论为"值得小规模测试"。付费阶段（2、3）还须：用户给预算并同意花费、置信度非低、总分 ≥2.5；否则只做阶段 1。
 
-### 8b. Supplier quotes
+| 阶段（全【待回测】） | 动作 | 继续 | Kill |
+|---|---|---|---|
+| 1 自然流量钩子（0 预算，约 14 天） | 用关 7 的 3 个钩子拍 6–10 条短视频发 TikTok/Shorts | ≥1 条 3 秒留存 ≥40% 且完播率 ≥ 账号均值 2 倍；"在哪买/求链接"类评论 ≥5 | 全部完播率低于账号均值且无购买意向评论 |
+| 2 落地页假门（≤ 预算 30%） | 预售/候补名单页 + 定向：先投完播 ≥95% 观看者；该受众 <1,000 人改投完播 ≥50% + 类似受众 | 留资转化 ≥5% 或预售转化 ≥1.5%；获客成本 ≤1.5×盈亏平衡 CPA | 花完阶段预算后转化率 < 门槛一半 |
+| 3 小批量（报价完成后） | MOQ 最低档或样品级小单 | 60 天内售罄；退货率 ≤ §7 假设值 | 退货率 > 假设值 2 倍，或差评集中在本品宣称的差异点 |
 
-This step is not required to conclude **worth a small-scale test**. After gate 8 passes, attach a filled request-for-quote from `templates/rfq.md` (or `templates/rfq.zh.md` when the report is in Chinese) and set this gate to **pending**.
+数据只用平台后台截图/导出（A 级）。阈值可覆盖，但须开测前写进报告，不得事后调整。
 
-Build the RFQ around the competitor-price benchmark from gate 8. Tell the factory the target specification in terms of a named competitor and that competitor's dated shelf price, and give a target ex-factory ceiling from the back-calculation — for example: "target spec like competitor X at $Y (marketplace, date); target ex-factory below $Z (assumption-based ceiling, not a quote)."
+## 11. 回测与阈值校准（详见 `references/backtest.md`）
 
-Do not contact a factory or supplier unless the user has explicitly agreed to that outreach. If they have not, leave the RFQ in the report and do not send it. Until quotes are in hand, the report must say **pending 8b**. A pending RFQ does not block the test verdict.
+1. **目的**：校准【待回测】阈值；与 `archive/SKILL-v1.md` 旧版规则及简化基线（只用关 1 + 关 8.3）对比，决定继续校准或推翻。
+2. **样本**：≥30，正负例各 ≥10；单层调参 ≥8 例；随机留出 30% 作验证集。10–15 例只做误杀归因，不调参。
+3. **执行**：时点还原，只用决策日前证据，拿不到记 `unverified`；先冻结证据包，再分别用新旧规则判定；盲测，抽 ≥10 例双人/双次一致性检查。
+4. **指标**：主指标测试精度；同看正例召回、逐关误杀归因、证据不足率（≤40%）、一致性（≥85%）、总分 AUC。
+5. **调参**：召回 ≥60% 约束下取精度最高值；留出集精度下降 ≤10pp 才采用；每次只改一组；版本号递增，记入 `references/calibration-log.md`。
+6. **推翻重来**（任一即停止校准）：① 留出集精度 ≤ 基础正例率 + 10pp；② ≥50% 误判源于关卡逻辑本身；③ 一致性 <70% 且主因是主观解读（重点看聚类）；④ 证据不足率 >50% 且必须项证据结构性拿不到；⑤ 简化基线精度和召回都不差于完整流程。
 
-When the user has agreed and quotes arrive, record verified MOQ, ex-factory price, certifications, lead time, and a margin built from those figures, and mark 8b **complete**. If those verified costs cannot work, 8b **fail** and the verdict becomes **reject**. If quotes never arrive, the test verdict may still stand, with 8b left pending and the missing factory costs labelled unverified.
+## 12. 报告
 
-### 9. Small-scale test
+按 `templates/report(.zh).md` 顺序扩展，必含：
+1. 头部：日期（时区）、语言、模式、能力自检、目标市场、K、层级、阈值版本、缺省值；
+2. 结论行：结论、总分与分档、置信度、命中的 §1 步骤、开测前先补；
+3. 评分卡：各维度分数、封顶/缺省原因、E-编号；
+4. 关卡状态总表：状态、关键数字 vs 门槛、证据；
+5. 各关章节（未到达写"未评估——停在第 N 关"）；
+6. 证据台账（含工具调用#）、缺口与【假设】清单；
+7. 选品后品牌上线清单（可选，不影响结论）。
 
-Run creative and a landing page (or equivalent) as a small conversion test. Tooling and inventory come after the test works. Do not enter this gate if gate 8 or any earlier gate failed or was unverified on a must-have fact. A pending 8b does not block this gate. Do not spend money on ads unless the user explicitly asks after the earlier gates have passed.
+## 13. 资源
 
-When a testable offer is ready, cold-start with organic short-form videos that try pain hooks. Watch completion, not just views. Once a video clearly reaches high completion, and only if the user has asked to spend, put the first ad budget toward people who watched about 95% or more of that video, so the first seed customers are converted at the lowest measurable cost. Do not start with broad prospecting.
-
-## After you pick the product (brand-launch checklist)
-
-This section is optional. It is not a selection gate and must not change the verdict.
-
-Once a product has been picked — usually after **worth a small-scale test**, or when the user has already chosen a product to take forward — clear any brand name you actually want to use:
-
-- Search each name (exact and near marks, in relevant classes) on the official office for every target market in the run:
-  - United States: [USPTO Trademark Search](https://tmsearch.uspto.gov/)
-  - United Kingdom: [UK IPO trade mark search](https://trademarks.ipo.gov.uk/ipo-tmtext)
-  - Australia: [IP Australia Trade Mark Search](https://search.ipaustralia.gov.au/trademarks/search)
-  - Canada, when that market is in the run: [CIPO Canadian Trademarks Database](https://ised-isde.canada.ca/cipo/trademark-search/srch/)
-  - New Zealand, when selected: [IPONZ trade mark search](https://www.iponz.govt.nz/about-ip/trade-marks/search/)
-  - Ireland, when selected: [EUIPO eSearch](https://euipo.europa.eu/eSearch/), plus the national office if you can open it
-- `scripts/build_search_urls.py --names` prints these official start pages. Open them in a browser. Do not call undocumented internal search endpoints.
-- A third-party trademark site can be a lead, not a clearance. "No hits on an unofficial site" is not a clearance.
-- Candidate names stay uncleared ideas until this search is done. Completing the search is not a legal opinion.
-
-You may leave this section blank or marked "not started" during selection. A missing trademark search never makes the verdict **insufficient evidence — stop for now** or **reject**.
-
-## Report
-
-Always write a conclusion report from the language-matched template (`templates/report.md` or `templates/report.zh.md`). You may use `scripts/render_report.py` to fill and validate it. Required sections:
-
-- Mode (recommend or reverse) and inputs used, including defaults
-- Report language
-- Category pick (gate 0), or a note that it was skipped
-- Pain statement
-- Demand evidence
-- Recommended or evaluated form
-- Logistics and education-cost screen, including apparel return or hygiene risk when relevant
-- Vacuum judgment, including the required standalone-site, Shopify, Meta Ad Library, Google Ads Transparency Center, and on-site-review check for the top Amazon sellers
-- Competitors and difference, including how the difference hits repeated 2–3 star complaints, and dated shelf prices used later in gate 8
-- Channel coverage: which of Reddit, TikTok, YouTube, Amazon, Meta Ad Library, and Google Ads Transparency Center returned data, and which failed
-- Review source: `public Customers say / featured reviews`, `manual signed-in browser`, `seller tool`, or `scraper`, and whether coverage is partial
-- Positioning, claim boundaries, and the cross-category aesthetic reference; brand-name candidates only if offered, labelled uncleared
-- Gate 8 desk check: regulatory path, a patent quick look on the core feature, and a competitor-price cost benchmark with stated assumption percentages and source links
-- Gate 8b supplier quotes: a filled RFQ built around the competitor benchmark, sent only with the user's OK, and the status **pending 8b** until quotes arrive
-- After you pick the product: optional official trademark and name-clearance checklist; omit or leave unstarted during selection; this never affects the verdict
-- Per-gate status (pass, fail, unverified, complete, incomplete, pending, or not evaluated)
-- Final conclusion: exactly one of the three allowed verdicts
-- Open gaps (pages blocked, login walls, unpaid data)
-
-Every material claim needs a source link or an explicit "unverified" label.
+| 资源 | 说明 |
+|---|---|
+| `scripts/build_search_urls.py` | 参数 `--discover`、`--pain-patterns`、`--compare`、`--domains`、`--names`；反证检索词由 agent 手动拼接 |
+| `scripts/render_report.py --lang`、`examples/facts.example.json` | facts 新字段 `scorecard`、`evidence_log`、`unit_economics`、`confidence`、`tier`、`core_keyword`、`threshold_version` 均为可选，给了就校验类型/范围并渲染进报告；旧 facts（无新字段）仍可渲染。gate 键名 `0–9`、`8b` 不变，`0.5` 写入 `0` 的文本；关 5 状态用 `complete`/`partial`（旧 `pass` 兼容） |
+| `scripts/fetch_amazon_reviews.py`、`templates/*`、`references/*.md` | 抓取脚本默认关闭（需 `--accept-risk`，记 B 级、partial）。计数口径以 §3.3、§4 为准，成本以 §7 为准；回测见 `references/backtest.md`，阈值变更记 `references/calibration-log.md`，旧版正文存 `archive/SKILL-v1.md` |
