@@ -1,8 +1,8 @@
 # Amazon playbook
 
-> **口径注（v2.2.1）**：本文为操作说明；与 `SKILL.md` 冲突时以 `SKILL.md` 为准——计数与独立性以 §3.3、门槛与分层以 §4、成本以 §7 为准；评论读 1–3 星，关 5 是评分输入（状态 `complete`/`partial`，非关卡），TikTok 只作佐证/钩子参考、不作痛点或需求证据。适用范围 US/UK/AU、零售价 $15–$150。
+> **口径注（v2.2.2）**：本文为操作说明；与 `SKILL.md` 冲突时以 `SKILL.md` 为准——计数与独立性以 §3.3、门槛与分层以 §4、成本以 §7 为准；评论读 1–3 星，关 5 是评分输入（状态 `complete`/`partial`，非关卡），TikTok 只作佐证/钩子参考、不作痛点或需求证据。适用范围 US/UK/AU、零售价 $15–$150。
 
-Amazon US, UK, and Australia is the required ecommerce channel. It is used to mine pain (especially 1–3 star review text; downgrade or drop 1-star logistics/damage complaints per SKILL.md §3.3), confirm paid demand, map competitors, and read dated shelf prices. It is not, by itself, a demand-volume number. Canada may use `amazon.ca` when the user asks. Ireland and New Zealand have no separate Amazon marketplace; use the UK and Australia catalogs respectively and say so in the report.
+Amazon US, UK, and Australia is the primary ecommerce channel, but it is no longer the only one: gate-1 review pain and gate-6 competitor gaps can be evidenced from the same head competitors' review pages on alternative retailers (Chewy, Target — validated 2026-12-16, see `evidence-sources.md`), which count as S-grade when opened directly with author/date/star/verified-purchase originals. Walmart search snippets are C-grade and cannot substitute. Gate-2 demand proxies ("bought in past month", review velocity) still come from the target Amazon marketplace; alternative-retailer review counts only corroborate. Amazon is used to mine pain (especially 1–3 star review text; downgrade or drop 1-star logistics/damage complaints per SKILL.md §3.3), confirm paid demand, map competitors, and read dated shelf prices. It is not, by itself, a demand-volume number. Canada may use `amazon.ca` when the user asks. Ireland and New Zealand have no separate Amazon marketplace; use the UK and Australia catalogs respectively and say so in the report.
 
 ## Warning about automated scraping
 
@@ -36,7 +36,7 @@ Record the delivery country you actually browsed. A catalog filtered to another 
 
 Default route, in this order:
 
-1. Public **"Customers say"** aspect summary and any **featured reviews** already visible on the logged-out product page.
+1. Public first-hand review pages opened directly: Amazon **"Customers say"**/featured reviews, or the same competitors' Chewy/Target review pages (note the source per competitor).
 2. Manual **signed-in browser** viewing of the top 3–5 competitors, filtered to 1–3 stars. Quote only what you then see.
 
 The 2–3-star filter on Amazon usually requires a signed-in browser. That is by design. There is no official API that returns 1–3-star review text (Amazon's Creators API, when someone qualifies, still does not).
