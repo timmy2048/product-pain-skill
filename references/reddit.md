@@ -1,6 +1,8 @@
 # Reddit playbook
 
-Reddit is one of the three required social channels. Use it to hear unprompted complaints and workarounds (gate 1 pain), not to count demand. Pinterest, Instagram, and other social networks are not used by default.
+> **口径注（v2.2.1）**：本文为操作说明；与 `SKILL.md` 冲突时以 `SKILL.md` 为准——计数与独立性以 §3.3、门槛与分层以 §4、成本以 §7 为准；评论读 1–3 星，关 5 是评分输入（状态 `complete`/`partial`，非关卡），TikTok 只作佐证/钩子参考、不作痛点或需求证据。适用范围 US/UK/AU、零售价 $15–$150。
+
+Reddit (with YouTube) is a required pain-evidence channel. Use it to hear unprompted complaints and workarounds (gate 1 pain), not to count demand. TikTok is corroboration/hook reference only; Pinterest, Instagram, and Facebook organic are not used by default.
 
 ## Where to search
 

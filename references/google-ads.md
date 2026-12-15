@@ -1,6 +1,8 @@
 # Google Ads Transparency Center playbook
 
-Google Ads Transparency Center is a required **gate 5** check, complementary to Meta Ad Library. It is a free public channel for seeing whether competitors advertise on Google (search, display, YouTube, and other Google surfaces that the Center shows), what the visible ad copy says, and whether a visible landing destination looks like a brand site or Amazon.
+> **口径注（v2.2.1）**：本文为操作说明；与 `SKILL.md` 冲突时以 `SKILL.md` 为准——计数与独立性以 §3.3、门槛与分层以 §4、成本以 §7 为准；评论读 1–3 星，关 5 是评分输入（状态 `complete`/`partial`，非关卡），TikTok 只作佐证/钩子参考、不作痛点或需求证据。适用范围 US/UK/AU、零售价 $15–$150。
+
+Google Ads Transparency Center is a required **gate 5** check (gate 5 is a scoring input, not a pass/fail gate; status `complete` when the top 3 sellers are fully checked, otherwise `partial`), complementary to Meta Ad Library. It is a free public channel for seeing whether competitors advertise on Google (search, display, YouTube, and other Google surfaces that the Center shows), what the visible ad copy says, and whether a visible landing destination looks like a brand site or Amazon.
 
 It does **not** prove pain or paid demand. It cannot replace Reddit or YouTube for pain, or Amazon reviews and shelf proxies for demand. Do not treat it as a social evidence channel. A top-selling Amazon brand with no Google ads is only a supplementary brand-vacuum signal.
 
@@ -19,7 +21,7 @@ Do not sign in to a paid Google Ads account and do not spend money. A 2026-11-14
 ## How to search
 
 1. Open the official start or search page, or the observed search URL.
-2. For each of the top 3–5 Amazon sellers, run queries in this order. If a query returns 0 results, go to the next variant. Do not stop at the first empty result:
+2. For each of the top 3 Amazon sellers, run queries in this order. If a query returns 0 results, go to the next variant. Do not stop at the first empty result:
    1. The domain (including a brand site from the gate 5 checklist).
    2. The brand name.
    3. The legal company name (for example `X LLC`, `X Inc`, or `X Ltd`).
@@ -54,4 +56,4 @@ A top-selling Amazon brand with no Google ads after all variants (as with Retain
 
 ## Coverage and failures
 
-List Google Ads Transparency Center in the report's **Channel coverage** section (returned or failed), alongside Meta Ad Library. If the page times out, is blocked, or returns an empty shell, mark this part of gate 5 **unverified**. Do not invent ads or copy to fill the gap.
+List Google Ads Transparency Center in the report's **Channel coverage** section (returned or failed), alongside Meta Ad Library. If the page times out, is blocked, or returns an empty shell, record this part of gate 5 as not verified (gate 5 stays `partial`; a timeout is never “no ads”). Do not invent ads or copy to fill the gap.

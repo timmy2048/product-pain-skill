@@ -1,6 +1,8 @@
 # YouTube playbook
 
-YouTube is one of the three required social channels. Use it for pain and in-situ complaints (gate 1), and for whether a dominant brand is already named in everyday speech (feeds gate 5). It is not a demand-volume source.
+> **口径注（v2.2.1）**：本文为操作说明；与 `SKILL.md` 冲突时以 `SKILL.md` 为准——计数与独立性以 §3.3、门槛与分层以 §4、成本以 §7 为准；评论读 1–3 星，关 5 是评分输入（状态 `complete`/`partial`，非关卡），TikTok 只作佐证/钩子参考、不作痛点或需求证据。适用范围 US/UK/AU、零售价 $15–$150。
+
+YouTube (with Reddit) is a required pain-evidence channel. Use it for pain and in-situ complaints (gate 1), and for whether a dominant brand is already named in everyday speech (feeds gate 5, a scoring input). It is not a demand-volume source. Count each creator once, however many videos they posted (SKILL.md §3.3).
 
 ## Where to search
 

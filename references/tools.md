@@ -1,8 +1,10 @@
 # Tooling notes (free first)
 
+> **口径注（v2.2.1）**：本文为操作说明；与 `SKILL.md` 冲突时以 `SKILL.md` 为准——计数与独立性以 §3.3、门槛与分层以 §4、成本以 §7 为准；评论读 1–3 星，关 5 是评分输入（状态 `complete`/`partial`，非关卡），TikTok 只作佐证/钩子参考、不作痛点或需求证据。适用范围 US/UK/AU、零售价 $15–$150。
+
 Paid keyword, rank, or review suites may be cited if the user already has access. They are never required to finish a v1 run. Official APIs are optional accelerators, not prerequisites. Do not delay a run while an API application is under review.
 
-Required social channels are only Reddit, TikTok, and YouTube. Pinterest, Instagram, Facebook organic, and other social networks are not used by default. The required ecommerce channel is Amazon US, UK, and Australia.
+Pain-evidence channels are Reddit and YouTube; TikTok is corroboration/hook reference only and proves neither pain nor demand. Pinterest, Instagram, Facebook organic, and other social networks are not used by default. The required ecommerce channel is Amazon US, UK, and Australia (IE uses the UK store, NZ the AU store; CA-only runs use US rules with confidence capped at medium).
 
 ## Demand and search
 
@@ -13,7 +15,7 @@ Required social channels are only Reddit, TikTok, and YouTube. Pinterest, Instag
 
 ## Amazon reviews (gates 1 and 6)
 
-Default path, no scraping: public "Customers say" plus featured reviews on the product page, and manual signed-in browser viewing of 2–3 star reviews on the top 3–5 competitors. Record the source and label coverage **partial** when you only have the public snapshot.
+Default path, no scraping: public "Customers say" plus featured reviews on the product page, and manual signed-in browser viewing of 1–3 star reviews on the top 3–5 competitors (coverage **full** = top 3 each ≥20 read 1–3 star reviews, otherwise **partial**). Record the source and label coverage **partial** when you only have the public snapshot.
 
 Optional accelerators when the user already has an account: Helium 10, Jungle Scout, or Sellersprite.
 
@@ -34,17 +36,17 @@ You must pass `--accept-risk`. If no key is set, the script exits with a help me
 - **Google Ads Transparency Center**: official start page `https://adstransparency.google.com/` and search page `https://adstransparency.google.com/search`. Required for gate 5, complementary to Meta Ad Library. Open the official pages in a browser. Search the domain first; if that returns 0 results, retry the brand name, then the legal company name, then the Amazon seller or brand name from the listing. Try the target-market region, then Anywhere. An observed search URL form is `https://adstransparency.google.com/search?region=US&query=...` (`region` and `query` only; do not invent other parameters). Only record “no ads found” after all variants return 0, and list the exact queries and URLs. Record advertiser name as shown, verified status, ad count, formats, last-shown dates (detail pages show last-shown, not first-shown), verbatim example ad text, and the advertiser page URL. Ads whose text points to amazon.com mean the brand buys Google traffic to its Amazon listing. A top-selling Amazon brand with no Google ads is a supplementary brand-vacuum signal only, never proof of pain or demand. This does not prove pain or paid demand and cannot replace Reddit, YouTube, or Amazon reviews. Do not use a paid Google Ads account or spend money. Do not call undocumented internal APIs. A 2026-11-14 Asia/Shanghai live test opened the public pages without a paid ads account; the browser already had a Google session, and signed-out behavior was not separately verified. If the page times out or is blocked, mark it unverified; do not invent ads. See `references/google-ads.md`. List coverage in the report.
 - **Similarweb free snapshot**: `https://www.similarweb.com/website/{domain}/`. Strip a leading `www.` from the domain. Capture only what the free page shows (often a traffic band or trend, sometimes a source mix). If the free view is blank or paywalled, write "traffic unknown." Automated fetches may return an empty response even when a browser or another fetch path works; try once more or record the gap. Treat Similarweb numbers as estimates and as leads, not as proof for gates 1–2.
 
-## Patents (gate 8)
+## Patents (gate 8.2 IP quick check)
 
-- **Google Patents**: `https://patents.google.com/?q={query}`. Look for utility or design patents that would block the proposed form or its core feature. This quick look is part of the gate 8 desk check. A blocking patent can fail gate 8.
+- **Google Patents**: `https://patents.google.com/?q={query}`. Run ≥3 keyword groups plus 1 CPC class, covering US (including design patents); add GB/AU/EP when UK/AU are in scope. Record queries, date, and relevant patent numbers; legal status must be confirmed on the patent page or recorded as not verified. This quick look is part of the gate 8 desk check and is not a legal opinion. A live patent whose claims clearly cover the core difference fails gate 8.
 
 ## Competitor-price cost benchmark (gate 8)
 
-Use dated shelf prices you actually opened on competitor listings (price, marketplace or page, and date seen). Back-calculate a target landed cost and an allowable ex-factory range with clearly stated assumption percentages for marketplace fees, shipping or fulfillment, returns, ads, and margin. Label every percentage and every resulting ceiling as an assumption, never as a quote or a verified factory cost. Do not invent MOQ or an ex-factory price to fill the sketch. If you cannot ground the sketch in visible dated prices, mark gate 8 unverified.
+Follow SKILL.md §7 exactly: P is the median dated shelf price of the top 3 competitors (S-grade); R is the median of ≥3 public 1688/Alibaba quotes at the closest quantity tier (B-grade, including the cost of the differentiating structure); HTS code and total duty rate must be looked up (S-grade) — missing HTS/duty makes gate 8.3 `unverified`, and duty never uses a default. Compute EXW_max with the §7 formula and judge pass / grey zone (`unverified`, handed to 8b) / fail by R vs EXW_max and 1.5×EXW_max. Label every assumed rate and EXW_max itself as an assumption ceiling, never as a quote or a verified factory cost. Do not invent MOQ or an ex-factory price.
 
 ## Trademarks (after you pick the product)
 
-Official name search is a browser step for the post-selection brand-launch checklist. It is not part of gate 8, and it must not affect the selection verdict. Automated fetches of these pages often return an empty shell. Search each name you actually want to use (exact and near marks, relevant classes) on the office that matches each target market in the run. A third-party site can be a lead, not a clearance. Do not call undocumented internal search endpoints. `scripts/build_search_urls.py --names` prints the official start pages; the script does not add them unless `--names` is passed.
+Official name search for your own candidate names is a browser step for the post-selection brand-launch checklist; it must not affect the selection verdict. One exception inside gate 8.2: for brand-dependent compatible accessories (e.g. “for Stanley”), checking the host brand's registrations (USPTO/UKIPO/IP Australia), indicative-use wording (“compatible with {brand}”, no host logo), and public takedown/complaint records **is** part of the desk check. Automated fetches of these pages often return an empty shell. Search each name you actually want to use (exact and near marks, relevant classes) on the office that matches each target market in the run. A third-party site can be a lead, not a clearance. Do not call undocumented internal search endpoints. `scripts/build_search_urls.py --names` prints the official start pages; the script does not add them unless `--names` is passed.
 
 - **United States — USPTO**: [Trademark Search](https://tmsearch.uspto.gov/). A start page also lives at `https://www.uspto.gov/trademarks/search`. There is no official API that searches by brand name. The TSDR API looks up an already-known serial or registration number; it does not replace a name search. Official bulk data is available through the USPTO Open Data Portal, but it is not required for a v1 name check.
 - **United Kingdom — UK IPO**: [Search for a trade mark](https://trademarks.ipo.gov.uk/ipo-tmtext) (word search). The GOV.UK landing page is `https://www.gov.uk/search-for-trademark`.
