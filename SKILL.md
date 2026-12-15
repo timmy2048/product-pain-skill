@@ -11,9 +11,9 @@ description: >
   D2C/独立站选品、亚马逊选品、倒推成本、出厂价上限、询价单、小规模测试方案、回测选品规则、校准阈值。
 ---
 
-# Product Pain Skill v2.2.1-beta（痛点驱动选品 / 反推评估）
+# Product Pain Skill v2.2.2-beta（痛点驱动选品 / 反推评估）
 
-**阈值版本** `v2.2.1-init`（报告必写）。【待回测】= 未校准初始值（见 §11）；有依据的数字旁注依据。
+**阈值版本** `v2.2.1-init`（报告必写；v2.2.2 只补证据获取方法，未改阈值）。【待回测】= 未校准初始值（见 §11）；有依据的数字旁注依据。
 
 ## 0. 定位、不适用与铁律
 
@@ -79,13 +79,13 @@ description: >
 
 | 级别 | 定义 | 可证明 | 不能证明 |
 |---|---|---|---|
-| **S** | 本会话用工具实际打开的一手页面：Amazon 商品页/评论/Q&A/"bought in past month"/价格；Reddit、YouTube 原帖原评论；官方法规、专利、商标、广告库页面 | 必须项。Amazon → 需求代理、差评、带日期价格；Reddit/YouTube → 痛点、失败品、自发点名；广告库 → 是否投放 | Reddit/YouTube 不证需求量；广告库不证销量 |
+| **S** | **按属性定义，不绑平台**：一手原文 + 可追溯链接 + 作者/日期可核 + 本会话实际打开（或经公开存档接口取回原文）。例：Amazon/Chewy/Target 商品页与评论、Reddit 原帖（直开或 Arctic Shift 存档）、垂直论坛帖（Mumsnet 类）、YouTube 观众评论原文、官方法规/专利/商标/广告库页面 | 必须项。电商评论 → 竞品差评缺口、带日期价格；Amazon 标签 → 需求代理；Reddit/论坛/YouTube 评论 → 独立痛点、失败品、自发点名；广告库 → 是否投放 | 社交/论坛/YouTube 不证需求量；电商买后评论不证"没买的人也在痛"；广告库不证销量；搜索摘要/缓存片段/创作者营销自述不是 S 级（最高 C），哪个平台都一样 |
 | **A** | 用户自有账号工具导出、官方 API（标工具名） | 必须项 | — |
 | **B** | 插件搜索量、Trends、Similarweb、1688/Alibaba 公开报价、opt-in 抓取脚本（标 partial） | 辅助、看方向 | 不能单独过关 |
 | **C** | 趋势博客、销量快照、媒体报道价格、AI 摘要 | 仅线索，须回 S/A 复核 | 任何关卡 |
 | **X** | 模型推断、未打开页面、记忆 | — | 不得作证据 |
 
-TikTok 只作佐证/钩子参考，不用 TikTok Research API；默认不用 Pinterest/Instagram/Facebook 自然流量。
+TikTok 只作佐证/钩子参考，不用 TikTok Research API；默认不用 Pinterest/Instagram/Facebook 自然流量。证据获取阶梯与各来源实测见 `references/evidence-sources.md`：Amazon 与 Reddit 官方 API 都不是必需，拿不到一手原文进 §3.8 PROVISIONAL，不许用摘要凑数。
 
 ### 3.2 证据台账
 
@@ -101,7 +101,7 @@ TikTok 只作佐证/钩子参考，不用 TikTok Research API；默认不用 Pin
 
 ### 3.4 反证义务（关 1 必做；关 5/6 新证据回写关 1）
 
-**检索**：社交 `"{品类} that actually works"`、`"finally found"`、`"solved my {痛点}"`、`"best {品类}" {year}`；Amazon 读 top 竞品 4–5 星中涉及该痛点的评论。每个检索式贴 URL + 前 5 条摘要，未贴 → 关 1 `unverified`。
+**检索**：社交 `"{品类} that actually works"`、`"finally found"`、`"solved my {痛点}"`、`"best {品类}" {year}`；电商评论（Amazon 或替代零售商，§3.5）读 top 竞品 4–5 星中涉及该痛点的评论。每个检索式贴 URL + 前 5 条摘要，未贴 → 关 1 `unverified`。
 
 **判定**（解决品须在 K 的 top 10 自然位内）满足任一即该簇"已被解决"，不得作主簇：
 - (a) 解决品近 12 个月 1–3 星评论提及该簇比例 <5%（分母须 ≥20，否则不适用）；
@@ -109,9 +109,10 @@ TikTok 只作佐证/钩子参考，不用 TikTok Research API；默认不用 Pin
 
 数值均【待回测】。
 
-### 3.5 Amazon 评论来源与覆盖度
-来源优先级：① 公开 "Customers say" 与精选评论；② 用户在自己已登录浏览器手动查看；③ 用户已有卖家工具，或 `scripts/fetch_amazon_reviews.py`（用户自供 key + `--accept-risk`，记 B 级、partial；自动抓取违反 Amazon 使用条件，风险用户自担）。
-覆盖度：**full** = top 3 竞品各读 ≥20 条 1–3 星【待回测】；否则 **partial**。
+### 3.5 电商评论来源与覆盖度（Amazon 可被替代零售商替代差评部分）
+关 1 电商差评与关 6 竞品缺口不绑 Amazon：同一头部竞品在 Chewy、Target 等零售商的评论页（作者/日期/星级/Verified purchase 原文齐全，2026-12-16 实测可直开）同为 S 级。Walmart 搜索片段、购物摘要等缓存片段为 C 级，不能替代。关 2 需求代理仍以 Amazon 目标站点标签/评论速度为主，替代零售商评论数只佐证、不能单独过关 2。
+来源优先级：① 公开一手评论页直开（Amazon 公开 "Customers say"/精选评论，或替代零售商评论页）；② 用户在自己已登录浏览器手动查看；③ 用户已有卖家工具，或 `scripts/fetch_amazon_reviews.py`（用户自供 key + `--accept-risk`，记 B 级、partial；自动抓取违反 Amazon 使用条件，风险用户自担）。
+覆盖度：**full** = top 3 竞品各读 ≥20 条 1–3 星【待回测】（Amazon 与替代零售商合计，须注明每竞品来源）；否则 **partial**。只有竞品、无本品的零售商评论只能作竞品缺口证据，报告注明。
 
 ### 3.6 数据缺失与降级
 1. 没读到写"未读"，禁止外推。
@@ -129,6 +130,15 @@ TikTok 只作佐证/钩子参考，不用 TikTok Research API；默认不用 Pin
 | **中** | 任一：覆盖 partial；阈值外推（§4）；只做 CA；R 含组件相加；关 3 可复现性【假设】；关 2 fad 预警；关 4 贴身衣物黄灯 |
 | **低** | 命中 ≥2 条"中"条件 |
 
+### 3.8 证据获取阶梯与 PROVISIONAL（待验证）
+获取顺序（细节与实测见 `references/evidence-sources.md`）：
+1. **关 1 独立痛点**：Arctic Shift 存档取 Reddit 原帖（选 2–4 子版块列表分页 + 本地过滤 + 串行重试退避，勿靠关键词搜索单点；脚本 `scripts/fetch_arctic_shift.py`）+ 垂直论坛（Mumsnet 类）作第二平台 + YouTube 观众评论（innertube 无 key 可取，须选近 24 个月视频）作第三来源。Reddit 官方 API 仅用户已有批准凭据时用，不作主路径。
+2. **关 1 电商差评 / 关 6 缺口**：Amazon 公开页或 Chewy/Target 等替代零售商评论页（§3.5）。
+3. **用户证据包**：仍缺时给精确查询词与要贴字段（原文/作者/日期/链接），用户贴回后断点续跑，只重判受影响关卡。
+4. **PROVISIONAL**：阶梯走完仍凑不齐必须项 → 该关记 `unverified`，结论上限锁死"证据不足先停（PROVISIONAL）"：报告顶部横幅"**未经一手证据验证（PROVISIONAL）**"，禁出现推荐/通过/可上架措辞，置信度上限低；必须附验证清单 + 预写证伪阈值（补到什么证据、达到什么数才改判）；后续关卡可继续跑但全部继承 provisional 标记，总分只作内部排序、不得作推荐依据。
+
+禁止：无头浏览器绕验证码、登录态抓取、把 cookie 交给脚本；付费抓取服务仅用户自供 key + `--accept-risk` 时 opt-in（B 级 partial）。
+
 ## 4. 品类分层、核心词与门槛
 
 **锁定核心词**：关 0.5 选定**一个**目标市场核心词 K 并记录搜索 URL。层级、关 2、关 3/6 及 §3.4 的 top 10 只用 K；其他词仅佐证，不得过门槛。
@@ -140,10 +150,10 @@ TikTok 只作佐证/钩子参考，不用 TikTok Research API；默认不用 Pin
 
 | 项 | T1 | T2 | T3 |
 |---|---|---|---|
-| 社交独立证据（Reddit+YouTube） | ≥6 | ≥5 | ≥4 |
-| 社交来源分布 | ≥2 子版块或 ≥2 创作者 | 同左 | 同左 |
-| Amazon 竞品覆盖 | ≥3（只读到 3 个时 ≥2） | 同左 | ≥2 |
-| Amazon 提及数或占已读差评比例 | ≥8 条或 ≥15% | ≥6 或 ≥12% | ≥4 或 ≥10% |
+| 独立痛点证据（Reddit/论坛/YouTube 评论） | ≥6 | ≥5 | ≥4 |
+| 来源分布 | ≥2 平台，或同平台 ≥2 子版块/≥2 创作者 | 同左 | 同左 |
+| 电商竞品覆盖（Amazon/替代零售商） | ≥3（只读到 3 个时 ≥2） | 同左 | ≥2 |
+| 电商差评提及数或占已读差评比例 | ≥8 条或 ≥15% | ≥6 或 ≥12% | ≥4 或 ≥10% |
 
 覆盖 partial 时提及数下限 ×0.6【待回测】后向上取整。
 
@@ -180,12 +190,12 @@ TikTok 只作佐证/钩子参考，不用 TikTok Research API；默认不用 Pin
 `pass` = 无否决；`unverified` = 拿不到 top 10 价格，或红灯级风险无法核实。
 
 ### 关 1｜痛点聚类
-1. 采集 Reddit、YouTube（标题/评论/字幕）、Amazon top 3–5 竞品差评；TikTok 只佐证。
+1. 按 §3.8 阶梯采集：Reddit 原帖（Arctic Shift 列表分页+本地过滤）、垂直论坛、YouTube 观众评论，及 top 3–5 竞品电商差评（Amazon 或 Chewy/Target 等替代零售商）；TikTok 只佐证。
 2. 聚类 P-1、P-2…，每簇一句："用户想完成什么任务 + 现有产品在哪失败"。
 3. 粒度：按"同一失败任务、同一根因、可被同一设计差异解决"合并（例：勒、下滑、尺码不准同属"支撑结构不贴合"则合并）；根因不同不合并；每次合并/拆分写一句理由，台账保留子标签。
 4. 每簇计数（附清单）+ §3.4 反证。
 
-`pass` = 主簇达本层门槛且未"已解决"；`fail` = 未达门槛、只有热度无具体问题、或"已解决"；`unverified` = 两路证据都拿不到，或未贴反证检索。
+`pass` = 主簇达本层门槛且未"已解决"；`fail` = 已按阶梯采集仍未达门槛、只有热度无具体问题、或"已解决"；`unverified` = 阶梯走完仍拿不到必须项（进 PROVISIONAL，§3.8），或未贴反证检索。
 输出：簇表（每簇 ≤3 条原文 + E-编号）、主簇、用户原话词库（禁自造口号）。
 
 ### 关 2｜需求存在且未衰退
@@ -236,7 +246,7 @@ TikTok 只作佐证/钩子参考，不用 TikTok Research API；默认不用 Pin
 1. 竞品矩阵（top 3–5）：品牌、URL、市场、价格、日期、评分、评论数、尺寸段、主卖点、差评 Top 3 簇。
 2. 命中矩阵：差异 → 痛点簇 → 差评 E-编号。
 
-`pass` = ≥1 差异命中达本层关 1 Amazon 口径的簇，且每个竞品有 ≥1 个带日期货架价；`fail` = 无差异命中重复出现的差评簇；`unverified` = 读不到差评（含公开 fallback）或货架价。
+`pass` = ≥1 差异命中达本层关 1 电商差评口径的簇，且每个竞品有 ≥1 个带日期货架价；`fail` = 无差异命中重复出现的差评簇；`unverified` = 读不到差评（含公开 fallback）或货架价。
 
 ### 关 7｜定位与宣称边界（`complete` / `incomplete`）
 必须项：目标用户（场景、身份、购买触发点）；跨品类审美参照（指名品牌+理由，不抄同品类老牌）；禁用宣称（医疗、功效、cure/treat/prevent、杀菌/抗菌（FIFRA）、未经认证的环保/安全）；允许宣称及所需证据。
@@ -368,4 +378,5 @@ TikTok 只作佐证/钩子参考，不用 TikTok Research API；默认不用 Pin
 |---|---|
 | `scripts/build_search_urls.py` | 参数 `--discover`、`--pain-patterns`、`--compare`、`--domains`、`--names`；反证检索词由 agent 手动拼接 |
 | `scripts/render_report.py --lang`、`examples/facts.example.json` | facts 新字段 `scorecard`、`evidence_log`、`unit_economics`、`confidence`、`tier`、`core_keyword`、`threshold_version` 均为可选，给了就校验类型/范围并渲染进报告；旧 facts（无新字段）仍可渲染。gate 键名 `0–9`、`8b` 不变，`0.5` 写入 `0` 的文本；关 5 状态用 `complete`/`partial`（旧 `pass` 兼容） |
-| `scripts/fetch_amazon_reviews.py`、`templates/*`、`references/*.md` | 抓取脚本默认关闭（需 `--accept-risk`，记 B 级、partial）。计数口径以 §3.3、§4 为准，成本以 §7 为准；回测见 `references/backtest.md`，阈值变更记 `references/calibration-log.md`，旧版正文存 `archive/SKILL-v1.md` |
+| `scripts/fetch_arctic_shift.py` | Arctic Shift 列表分页+本地过滤取 Reddit 原帖（串行退避，无 key）；失败记缺口进 PROVISIONAL，不编造 |
+| `scripts/fetch_amazon_reviews.py`、`templates/*`、`references/*.md` | 抓取脚本默认关闭（需 `--accept-risk`，记 B 级、partial）。证据获取阶梯与来源实测见 `references/evidence-sources.md`。计数口径以 §3.3、§4 为准，成本以 §7 为准；回测见 `references/backtest.md`，阈值变更记 `references/calibration-log.md`，旧版正文存 `archive/SKILL-v1.md` |
