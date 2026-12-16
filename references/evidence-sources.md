@@ -1,6 +1,6 @@
 # 证据获取阶梯（2026-12-16 实测）
 
-> **口径注（v2.2.2）**：本文为操作说明；与 `SKILL.md` 冲突时以 `SKILL.md` 为准——证据分级 §3.1、计数 §3.3、门槛 §4、PROVISIONAL §3.8。
+> **口径注（v2.2.4）**：本文为操作说明；与 `SKILL.md` 冲突时以 `SKILL.md` 为准——证据分级 §3.1、计数 §3.3、门槛 §4、PROVISIONAL §3.8。
 > 实测案例：宠物除毛器（US/UK）。结论是**不降证据标准，扩大合格来源**：Amazon 与 Reddit 官方 API 都不再是必需；拿不到一手原文就进 PROVISIONAL，不许用摘要凑数过关。
 
 ## 证据等级按属性，不绑平台
@@ -85,3 +85,19 @@ Opus 方案：S=Amazon 搜索页 top10+bought 标签；A=≥6 个 ASIN 详情页
 顺序固定：先有效性（Google Patents 法律状态/到期日 + USPTO Patent Center 维持费）→ 诉讼活跃度（CourtListener/PTAB/ITC 337，重点 N.D. Ill. Schedule A）→ 独立权利要求要素对照表。失效/过期有官方证据可短路跳过比对。独占许可常不登记，assignment 查不到不代表不存在。判定：失效或明确缺≥1 要素且近3年无 Schedule A/337 → 过关；要素全落入或缺失要素可能等同 → 停待律师；有效+落入+近2年批量诉讼且无法规避 → 淘汰。必写非法律意见声明。
 
 实测 US8117706B2：Active，到期 2030-01-09，权利人 Nippon Seal，独立权利要求含带盖收集仓+中空集尘体+前后除尘体组合；2024 年 N.D. Ill. Schedule A 诉讼 1:24-cv-11211（2025-03 撤诉）。同结构滚筒要素基本落入 → 停/淘汰方向，规避设计须缺一要素并经律师确认，不得凭速查上架。
+
+## Agent Reach 渠道（2026-12-16 本机实测，v1.6.2）
+
+Agent Reach（github.com/Panniantong/Agent-Reach）是外部 CLI 采集工具，`agent-reach <渠道> <动作>` 输出 JSON。本机装于 `~/workspace/.tools/bin/agent-reach`（uv tool 安装 GitHub release zip；PyPI 同名包不是本项目，勿装）。它只是取数工具，不改变证据分级：取回一手原文（作者/日期/链接齐全）才 S 级，搜索列表/摘要最高 C 级，计数前须打开原文。
+
+| 渠道 | 本机实测（2026-12-16） | 选品用途 |
+|---|---|---|
+| v2ex hot | 通，返回帖子标题/作者/时间/正文/链接 | 关 1 独立痛点补充（中文人群）；打开原帖核对后计数 |
+| youtube search | 通，返回视频标题/频道/链接/播放量 | 关 1 找近 24 个月测评视频、关 5 点名线索；观众评论仍走 innertube 原文 |
+| github search | 通 | 竞品/开源替代线索，非痛点证据 |
+| bilibili hot | 通（官方 API 备选后端） | 中文品类热度线索，最高 C 级 |
+| bilibili search | 不通：bili-cli 连 api.bilibili.com SSL WRONG_VERSION_NUMBER（疑本机 egress 代理） | 未修通前不得写成可用；字幕需扫码登录，不启用 |
+| web read | 不通：Jina Reader HTTP 429 限流 | 网页阅读仍走原有浏览工具 |
+| xiaohongshu / reddit / twitter | 未启用：需登录 | 只许用户小号登录，禁止复制主账号登录态；未登录不计证据。Reddit 仍走 Arctic Shift 主路径 |
+
+关 2 注意：Agent Reach 无 Amazon 渠道，bought 标签与 top10 需求代理无替代，S 级需求量缺口不消失，关 2 降级/PROVISIONAL 口径不变。

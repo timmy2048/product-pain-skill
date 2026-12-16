@@ -2,7 +2,7 @@
 
 从真实痛点出发，筛选或反推评估 D2C 产品的开源 Agent Skill。不绑定某一家模型或插件市场。跑完必须给出结论报告，结论只允许三种：**值得小规模测试**、**淘汰**、**证据不足先停**。结论旁必写置信度、余量评分总分及分档、品类层级与锁定核心词、阈值版本。
 
-当前版本 **v2.2.3-beta**（补证据获取方法，未改阈值），阈值版本 `v2.2.1-init`：正文里标的数字都是未校准初始值，回测与校准方法见 [`references/backtest.md`](./references/backtest.md)，阈值变更记录在 [`references/calibration-log.md`](./references/calibration-log.md)。旧版正文存档在 [`archive/SKILL-v1.md`](./archive/SKILL-v1.md)。
+当前版本 **v2.2.4-beta**（补证据获取方法，未改阈值），阈值版本 `v2.2.1-init`：正文里标的数字都是未校准初始值，回测与校准方法见 [`references/backtest.md`](./references/backtest.md)，阈值变更记录在 [`references/calibration-log.md`](./references/calibration-log.md)。旧版正文存档在 [`archive/SKILL-v1.md`](./archive/SKILL-v1.md)。
 
 仓库地址：<https://github.com/timmy2048/product-pain-skill>
 
@@ -60,7 +60,7 @@
 ## 仓库结构
 
 ```
-SKILL.md # 技能正文（中文，v2.2.3-beta；frontmatter 双语触发词）
+SKILL.md # 技能正文（中文，v2.2.4-beta；frontmatter 双语触发词）
 README.md # 本说明（中文）
 LICENSE # MIT
 archive/SKILL-v1.md # 旧版正文存档（回测对比对象）
