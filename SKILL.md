@@ -11,9 +11,9 @@ description: >
   D2C/独立站选品、亚马逊选品、倒推成本、出厂价上限、询价单、小规模测试方案、回测选品规则、校准阈值。
 ---
 
-# Product Pain Skill v2.2.3-beta（痛点驱动选品 / 反推评估）
+# Product Pain Skill v2.2.4-beta（痛点驱动选品 / 反推评估）
 
-**阈值版本** `v2.2.1-init`（报告必写；v2.2.3 补关2/关税/专利证据阶梯，未改阈值）。【待回测】= 未校准初始值（见 §11）；有依据的数字旁注依据。
+**阈值版本** `v2.2.1-init`（报告必写；v2.2.4 接入 Agent Reach 证据渠道，未改阈值）。【待回测】= 未校准初始值（见 §11）；有依据的数字旁注依据。
 
 ## 0. 定位、不适用与铁律
 
@@ -132,9 +132,9 @@ TikTok 只作佐证/钩子参考，不用 TikTok Research API；默认不用 Pin
 
 ### 3.8 证据获取阶梯与 PROVISIONAL（待验证）
 获取顺序（细节与实测见 `references/evidence-sources.md`）：
-1. **关 1 独立痛点**：Arctic Shift 存档取 Reddit 原帖（选 2–4 子版块列表分页 + 本地过滤 + 串行重试退避，勿靠关键词搜索单点；脚本 `scripts/fetch_arctic_shift.py`）+ 垂直论坛（Mumsnet 类）作第二平台 + YouTube 观众评论（innertube 无 key 可取，须选近 24 个月视频）作第三来源。Reddit 官方 API 仅用户已有批准凭据时用，不作主路径。
+1. **关 1 独立痛点**：Arctic Shift 存档取 Reddit 原帖（选 2–4 子版块列表分页 + 本地过滤 + 串行重试退避，勿靠关键词搜索单点；脚本 `scripts/fetch_arctic_shift.py`）+ 垂直论坛（Mumsnet 类）作第二平台 + YouTube 观众评论（innertube 无 key 可取，须选近 24 个月视频）作第三来源。Reddit 官方 API 仅用户已有批准凭据时用，不作主路径。**Agent Reach**（`agent-reach <渠道> <动作>`，2026-12-16 本机实测 1.6.2）可作补充采集工具：免登录渠道 V2EX（帖子/回复原文）、YouTube（搜索/视频信息）、GitHub、B站热门实测通；B站搜索本机 SSL 故障、web 阅读（Jina）429，未通前不得写成可用。小红书/Reddit/X 渠道需登录，只许用户小号、禁止复制主账号登录态，未登录时不启用、不计证据。经 Agent Reach 取回的内容证据等级口径不变：一手原文+链接+作者/日期齐全才 S 级，搜索结果列表/摘要最高 C 级，须打开原文核对后才计数。
 2. **关 1 电商差评 / 关 6 缺口**：Amazon 公开页或 Chewy/Target 等替代零售商评论页（§3.5）。
-3. **关 2 需求量**：Amazon 搜索页 top10+bought 为 S 级；被拦降级 ASIN 详情页+Keepa/Camel（A 级）、替代零售商+第三方 badge 记录交叉（B 级，≥2 独立源一致仍标 PROVISIONAL）。bought 标签无替代源，代理指标小类 BSR≤5000 或近30天评论增量≥50【待回测】；价格中位数可由替代源替代。
+3. **关 2 需求量**：Agent Reach 无 Amazon 渠道，不能补 bought 标签/top10 需求代理，S 级需求量缺口不因接入它而消失；它只能补关 1 痛点与关 5 点名/测评线索。Amazon 搜索页 top10+bought 为 S 级；被拦降级 ASIN 详情页+Keepa/Camel（A 级）、替代零售商+第三方 badge 记录交叉（B 级，≥2 独立源一致仍标 PROVISIONAL）。bought 标签无替代源，代理指标小类 BSR≤5000 或近30天评论增量≥50【待回测】；价格中位数可由替代源替代。
 4. **关税**：HTS General 税率+第99章现行条目+USTR 排除到期+CBP CSMS 征收状态，记三时间戳；已终止措施仍印在 HTS 须查停征标记；AD/CVD 按订单 scope 判定不按税号套用。
 5. **专利 FTO 速查**：先有效性→诉讼活跃度（Schedule A/337）→权利要求要素对照；失效可短路；要素全落入停待律师，必写非法律意见声明。
 6. **用户证据包**：仍缺时给精确查询词与要贴字段（原文/作者/日期/链接），用户贴回后断点续跑，只重判受影响关卡。
@@ -382,4 +382,5 @@ TikTok 只作佐证/钩子参考，不用 TikTok Research API；默认不用 Pin
 | `scripts/build_search_urls.py` | 参数 `--discover`、`--pain-patterns`、`--compare`、`--domains`、`--names`；反证检索词由 agent 手动拼接 |
 | `scripts/render_report.py --lang`、`examples/facts.example.json` | facts 新字段 `scorecard`、`evidence_log`、`unit_economics`、`confidence`、`tier`、`core_keyword`、`threshold_version` 均为可选，给了就校验类型/范围并渲染进报告；旧 facts（无新字段）仍可渲染。gate 键名 `0–9`、`8b` 不变，`0.5` 写入 `0` 的文本；关 5 状态用 `complete`/`partial`（旧 `pass` 兼容） |
 | `scripts/fetch_arctic_shift.py` | Arctic Shift 列表分页+本地过滤取 Reddit 原帖（串行退避，无 key）；失败记缺口进 PROVISIONAL，不编造 |
+| Agent Reach（外部 CLI，非本仓脚本） | `agent-reach v2ex/youtube/bilibili/github <动作>` 免登录补充采集关 1 痛点原文；登录类渠道（小红书/Reddit/X）只许小号。实测与故障见 `references/evidence-sources.md` Agent Reach 节 |
 | `scripts/fetch_amazon_reviews.py`、`templates/*`、`references/*.md` | 抓取脚本默认关闭（需 `--accept-risk`，记 B 级、partial）。证据获取阶梯与来源实测见 `references/evidence-sources.md`。计数口径以 §3.3、§4 为准，成本以 §7 为准；回测见 `references/backtest.md`，阈值变更记 `references/calibration-log.md`，旧版正文存 `archive/SKILL-v1.md` |
